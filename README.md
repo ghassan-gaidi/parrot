@@ -1,204 +1,131 @@
-# parrot
+# Parrot
 
-**Diff-scoped audits for tests that pass without verifying.**
+> **Your tests passed. Did they actually test anything?**
+>
+> Parrot audits the tests in your Git diff, exposes circular or hollow
+> assertions, and mutation-tests changed code to reveal behavior your suite does
+> not protect.
 
-`parrot` is a zero-config Rust CLI for TypeScript/JavaScript, Python, and Rust.
-It looks only at the tests and production lines touched by a git diff, flags
-**parroted tests** — tests written to satisfy a prompt or coverage number rather
-than prove behavior — and mutation-tests the changed production code against the
-project's own suite.
+[Quick start](#quick-start) · [What it catches](#what-it-catches) · [Docs](#documentation)
 
-No config file. No network at runtime. No source uploads.
+## Green tests are not good tests
 
-**Docs:** [Rules](docs/RULES.md) · [Mutation](docs/MUTATION.md) · [CLI](docs/CLI.md) · [Architecture](docs/ARCHITECTURE.md) · [Benchmarks](BENCHMARKS.md)
+AI-assisted teams can merge high coverage, passing CI, and confident-looking
+assertions while the tests merely repeat the implementation, assert on mocks, or
+never exercise the behavior that matters. The result is a false sense of safety:
+a discount rule, boundary check, permission branch, or error path can break
+without a single test failing.
 
-## Install
+Parrot moves the quality check to the pull request. It is a zero-config,
+local-first Rust CLI that audits only the tests and production lines touched by a
+Git diff. It flags **parroted tests** — written to satisfy a prompt, coverage
+target, or implementation rather than prove real behavior — then mutation-tests
+the changed production code against the project's own suite.
 
-Requirements:
+If a changed comparison, guard, condition, return value, or arithmetic operation
+can be mutated and every relevant test still passes, Parrot reports a **surviving
+mutant**: concrete evidence that the diff is under-protected. It shows the weak
+assertion, the changed production line, a diff, and the tests that failed to
+catch the change — not an abstract quality score.
 
-- Rust 1.85+ (build only)
-- `git`
-- `tar` (range-mode snapshots)
-- Your project's test runner: `cargo test`, `pytest`, Vitest, or Jest
+Parrot is the test-quality gate for AI-assisted development. It does not replace
+your test suite, coverage tools, or reviewers; it gives them a second opinion on
+whether green tests actually protect the code you just changed.
 
-From the repository root:
+## What it does
 
-```sh
-cargo install --path .
-```
+- **Audit the diff.** Static rules find hollow assertions, mock-only tests, and
+  oracles that copy the implementation.
+- **Break the change.** Five mutation operators probe the changed behavior.
+- **Show the evidence.** Findings and surviving mutants point to the exact line
+  and the tests that missed it.
 
-Or run the release binary directly:
+```text
+static: 1 finding(s)
+  PAR004 warning tests/pricing.test.ts:18  applies a discount
+    oracle mirrors the implementation of 'applyDiscount'
 
-```sh
-cargo build --release
-./target/release/parrot
+mutation [vitest]: baseline passed (12 tests, 640ms)
+  4 mutant(s): 3 killed, 1 survived
+
+  SURVIVED MUT_ARITH  src/pricing.ts:22  in applyDiscount()
+    arithmetic: * becomes /
+    passing tests: tests/pricing.test.ts > keeps the discount bounded
 ```
 
 ## Quick start
 
+Requires Rust 1.85+, Git, and your project's existing test runner.
+
 ```sh
-cd ../my-project
+cargo install --path .
+cd /path/to/your/project
 
 parrot                              # working tree vs HEAD
-parrot check --static-only          # lint only, no test runs
-parrot diff main..HEAD              # audit a committed range
-parrot diff main..HEAD --dry-run    # show the mutant plan, run nothing
+parrot check --static-only          # instant lint, no test runs
+parrot diff main..HEAD --dry-run    # inspect the mutant plan
+parrot diff main..HEAD --fail-on-survivors
 ```
 
-Abridged output:
+**Catch tests that pass without proving anything — before they merge.**
 
-```text
-parrot 0.1.0 — diff-scoped test audit (main..HEAD)
-repo: /work/api  files: 3  time: 48ms
-
-static: 1 finding(s)
-  PAR004 warning tests/pricing.test.ts:18  applies a discount
-    oracle mirrors the implementation of 'applyDiscount'
-    > expect(applyDiscount(100, 0.1)).toBe(100 - 100 * 0.1);
-    fix: derive the expected value from a specification, example, or literal
-
-mutation [vitest]: baseline passed (12 tests, 640ms) — scope tests/pricing.test.ts
-  4 mutant(s): 3 killed, 1 survived, 0 timed out, 0 skipped
-
-  SURVIVED MUT_ARITH  src/pricing.ts:22  in applyDiscount()
-    arithmetic: * becomes /
-    --- a/src/pricing.ts
-    +++ b/src/pricing.ts
-    ...
-    passing tests: tests/pricing.test.ts > keeps the discount bounded
-
-summary: 1 finding(s), 4 mutant(s) — 3 killed, 1 survived, 0 timed out, 0 skipped, 892ms
-```
-
-## What it finds
+## What it catches
 
 | Rule | Severity | Catches |
 |---|---|---|
 | `PAR001` | error | Tests that call code but assert nothing, or only assert that something throws. |
-| `PAR002` | warning | Existence-only or truthiness-only assertions (`not null`, `toBeTruthy`, `assert x`). |
-| `PAR003` | error | Tests that mock the production function changed in this diff, then assert on the mock. |
-| `PAR004` | warning | Expected values that mirror the changed implementation instead of an independent oracle. |
-| `PAR005` | warning | New inline snapshots or large hardcoded output blobs with no reviewed fixture. |
+| `PAR002` | warning | Existence-only or truthiness-only assertions. |
+| `PAR003` | error | Tests that mock the changed production function, then assert on the mock. |
+| `PAR004` | warning | Expected values that repeat the implementation instead of an independent oracle. |
+| `PAR005` | warning | Inline snapshots or large output blobs with no reviewed fixture. |
 
-See [docs/RULES.md](docs/RULES.md) for triggers, examples, and fixes.
+Mutation testing flips boundaries, neutralizes guards, inverts conditions,
+replaces return values, and swaps arithmetic. A mutant that survives is behavior
+your suite does not protect. Details: [rules](docs/RULES.md) and
+[mutation testing](docs/MUTATION.md).
 
-## Mutation testing
+## Built for a developer workflow
 
-`parrot` mutates only operators on added lines inside changed production
-functions, then runs the relevant tests against each mutant.
+- **Diff-scoped.** Reads only changed files, changed tests, and the production
+  functions they touch.
+- **Range mode.** `parrot diff main..HEAD` tests the right-hand revision, not a
+  dirty working tree.
+- **Local-first.** No configuration file, no runtime network calls, no source
+  uploads.
+- **Safe by default.** Isolated copies, per-mutant timeouts, and signal-safe
+  restoration of every touched file.
+- **Deterministic.** Stable text and JSON output, ready for CI artifacts.
+- **Bounded.** Inspect with `--dry-run`, lint with `--static-only`, or cap work
+  with `--max-mutants`.
 
-| Operator | Change |
+The static engine parses and lowers about 400 changed files in **~100 ms**; a
+full diff-scoped static run takes **~180 ms**, and a six-mutant Rust run about
+**1 second**. See [BENCHMARKS.md](BENCHMARKS.md).
+
+## Works with your stack
+
+| Language | Test runner |
 |---|---|
-| `MUT_GUARD_DELETE` | Neutralizes an early-return guard to `false` / `False`. |
-| `MUT_BOUNDARY` | Flips comparisons such as `<` ↔ `<=`, `==` ↔ `!=`, `in` ↔ `not in`. |
-| `MUT_COND_INVERT` | Negates an `if` condition; flips boolean AND/OR operators. |
-| `MUT_RETURN_ZERO` | Replaces a returned value or implicit return with a neutral value. |
-| `MUT_ARITH` | Swaps `+`/`-` and `*`/`/`; turns a constant `1` into `0`. |
+| TypeScript / JavaScript | Vitest or Jest |
+| Python | pytest |
+| Rust | cargo test |
 
-A mutant is **killed** when the suite fails and **survives** when it still
-passes. Survivors are reported with the changed line, a diff, and the tests that
-were passing. See [docs/MUTATION.md](docs/MUTATION.md) for the execution model.
+Bring the dependencies you already use. Parrot does not install or replace them.
 
-> [!TIP]
-> Use `--dry-run` to inspect the capped mutant plan without running tests, or
-> `--max-mutants 0` to disable mutation entirely while keeping static checks.
+## Commands
 
-## Commands and options
-
-| Command / flag | Purpose |
+| Command | Purpose |
 |---|---|
 | `parrot` | Audit the working tree against `HEAD`. |
-| `parrot diff [RANGE]` | Audit a range; tests run against the range's right-hand revision. |
-| `parrot check [RANGE]` | Same as `diff`, with an explicit static-only switch. |
-| `--static-only` | Run only PAR001–PAR005; never execute tests. |
-| `--format text or json` | Human report or machine-readable JSON. Default: `text`. |
-| `--max-mutants N` | Cap the mutant plan. Default: `25`; `0` disables mutation. |
-| `--timeout-multiplier X` | Per-mutant timeout = baseline × X (minimum 1s). Default: `3`. |
-| `--fail-on-survivors` | Exit `1` when any mutant survives. |
-| `--jobs N` | Parallel workers for JS/Python. Default: CPUs, capped at 4. Rust runs serially. |
-| `--dry-run` | Print the plan without running a baseline or mutants. |
-| `--quiet` | Suppress progress on stderr. |
+| `parrot diff [RANGE]` | Audit a branch, commit, or range. |
+| `parrot check [RANGE]` | Alias for `diff`; use `--static-only` explicitly. |
+| `--static-only` | Run static rules only. |
+| `--dry-run` | Print the mutant plan and run nothing. |
+| `--max-mutants N` | Cap mutation work. Default: `25`; `0` disables it. |
+| `--fail-on-survivors` | Exit non-zero when any mutant survives. |
+| `--format json` | Machine-readable output for CI. |
 
 Full reference: [docs/CLI.md](docs/CLI.md).
-
-## Diff scoping
-
-- **Working-tree mode** (default) compares `HEAD` with your working tree,
-  including untracked files.
-- **Range mode** (`parrot diff main..HEAD`) reads changed files at the right-hand
-  revision, materializes that revision, and runs tests there. Dirty tracked files
-  and untracked tests do not leak into the audit.
-- **No changed tests?** The full suite is used as the baseline. With changed test
-  files, pytest, Vitest, and Jest are scoped to those files; Rust uses a test-name
-  filter when exactly one test file changed, otherwise the full suite.
-
-Range snapshots overlay gitignored paths (dependencies, build outputs, and other
-ignored local files such as `node_modules`, `.venv`, and `target`) so the
-project's runner still works.
-
-## Supported runners
-
-| Language | Runner | Notes |
-|---|---|---|
-| Rust | `cargo test` | Serial workers reuse one incremental target directory. |
-| Python | `pytest` | Prefers `.venv`/`venv`; otherwise `python3 -m pytest`. |
-| TypeScript / JavaScript | Vitest or Jest | Resolved from `node_modules/.bin`; JSON reporter used. |
-
-`parrot` does not install dependencies. Run your normal setup (`npm install`,
-`uv sync`, …) first.
-
-## Safety
-
-- Each worker gets an isolated hardlink copy of the project.
-- Mutations are written to a temporary file and atomically renamed, so hardlinked
-  originals are never corrupted.
-- Every touched file is registered for restoration; RAII guards and
-  SIGINT/SIGTERM handlers restore the tree and clean temp copies.
-- Test commands run in their own process group and are killed on timeout.
-- Exit code `130` on interruption.
-
-A `SIGKILL` cannot be caught; run destructive test suites in a disposable
-checkout if that risk matters.
-
-## Exit codes
-
-| Code | Meaning |
-|---|---|
-| `0` | Clean: no findings, no survivors requiring failure. |
-| `1` | Static findings, or survivors when `--fail-on-survivors` is set. |
-| `2` | Usage, git, or internal error. |
-| `3` | Baseline tests failed; mutation was not attempted. |
-| `130` | Interrupted. |
-
-## JSON output
-
-`--format json` writes one report to stdout. Top-level keys include `version`,
-`mode`, `repo`, `duration_ms`, `files_scanned`, `static_findings`, `mutation`,
-`mutants_generated`, `dry_run`, `planned_mutants`, and `summary`. See
-[docs/CLI.md](docs/CLI.md#json-shape) for the nested shape.
-
-## Performance
-
-Measured on the development machine; reproduce with
-`cargo bench --bench oss_corpus` on the reference corpus.
-
-| Workload | Time |
-|---|---|
-| 403 changed files, static parse + rules | **102 ms** |
-| 395 changed files, end-to-end static run | **182 ms** |
-| 6 Rust mutants, isolated baseline + runs | **1.07 s** |
-
-Full methodology and caveats: [BENCHMARKS.md](BENCHMARKS.md).
-
-## Limits
-
-- PAR rules are AST heuristics, not a proof of test quality.
-- Mutation covers the five operators above; it is not a full mutation engine.
-- Range snapshots omit `.git` metadata and submodules; tests that inspect git
-  history need working-tree mode.
-- Cold Vitest runs can exceed 3 seconds because each mutant pays runner startup.
-- There is no config file or suppression syntax; findings are intentionally
-  advisory and deterministic.
 
 ## Documentation
 
@@ -206,21 +133,17 @@ Full methodology and caveats: [BENCHMARKS.md](BENCHMARKS.md).
 |---|---|
 | [docs/RULES.md](docs/RULES.md) | PAR001–PAR005: triggers, examples, fixes. |
 | [docs/MUTATION.md](docs/MUTATION.md) | Operators, isolation, timeouts, survivor workflow. |
-| [docs/CLI.md](docs/CLI.md) | Flags, range syntax, exit codes, JSON shape, CI examples. |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, modules, range snapshots, extension points. |
+| [docs/CLI.md](docs/CLI.md) | Flags, ranges, exit codes, JSON shape, CI. |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, modules, snapshots, extension points. |
 | [BENCHMARKS.md](BENCHMARKS.md) | Measured results and reference corpora. |
 
 ## Development
 
 ```sh
-cargo test                 # unit + integration tests (real git repos and test runs)
+cargo test
 cargo clippy --all-targets
 cargo build --release
-cargo bench --bench oss_corpus
 ```
-
-Integration fixtures live under `tests/fixtures/`. Benchmark corpus fetchers are
-in `scripts/` and write to the gitignored `data/` and `refs/` directories.
 
 ## License
 
