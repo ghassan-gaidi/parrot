@@ -1,0 +1,398 @@
+//! End-to-end tests: real git repos, real tree-sitter parsing, real test runs.
+
+use serde_json::Value;
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Output};
+use tempfile::TempDir;
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+
+struct Repo {
+    dir: TempDir,
+}
+
+impl Repo {
+    /// Build a repo from `<fixture>/before`, commit it, then overlay
+    /// `<fixture>/after` (committed or left as working-tree changes).
+    fn staged(fixture: &str, commit_after: bool) -> Repo {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = Path::new(FIXTURES).join(fixture);
+        copy_tree(&root.join("before"), dir.path());
+        git(dir.path(), &["init", "-q"]);
+        git(dir.path(), &["config", "user.email", "parrot@example.com"]);
+        git(dir.path(), &["config", "user.name", "Parrot Tests"]);
+        git(dir.path(), &["add", "-A"]);
+        git(dir.path(), &["commit", "-q", "-m", "before"]);
+        copy_tree(&root.join("after"), dir.path());
+        if commit_after {
+            git(dir.path(), &["add", "-A"]);
+            git(dir.path(), &["commit", "-q", "-m", "after"]);
+        }
+        Repo { dir }
+    }
+
+    fn path(&self) -> &Path {
+        self.dir.path()
+    }
+
+    fn overlay(&self, fixture: &str, layer: &str) {
+        copy_tree(&Path::new(FIXTURES).join(fixture).join(layer), self.path());
+    }
+
+    fn run(&self, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_parrot"))
+            .current_dir(self.path())
+            .args(args)
+            .output()
+            .expect("run parrot")
+    }
+}
+
+fn copy_tree(src: &Path, dst: &Path) {
+    fs::create_dir_all(dst).unwrap();
+    for entry in fs::read_dir(src).unwrap() {
+        let entry = entry.unwrap();
+        let target = dst.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .current_dir(dir)
+        .args(args)
+        .output()
+        .expect("git");
+    assert!(
+        output.status.success(),
+        "git {:?} failed: {}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+fn json(out: &Output) -> Value {
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
+        panic!(
+            "invalid JSON ({e})\nstdout: {}\nstderr: {}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+    })
+}
+
+fn rules(v: &Value) -> Vec<String> {
+    v["static_findings"]
+        .as_array()
+        .expect("static_findings")
+        .iter()
+        .map(|f| f["rule"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn findings_for<'a>(v: &'a Value, needle: &str) -> Vec<&'a Value> {
+    v["static_findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["test"].as_str().unwrap_or("").contains(needle))
+        .collect()
+}
+
+#[test]
+fn typescript_static_rules_cover_par001_to_par005() {
+    let repo = Repo::staged("typescript", true);
+    let out = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "json"]);
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v = json(&out);
+    let found = rules(&v);
+    for rule in ["PAR001", "PAR002", "PAR003", "PAR004", "PAR005"] {
+        assert!(
+            found.contains(&rule.to_string()),
+            "{rule} missing: {found:?}"
+        );
+    }
+    assert!(
+        findings_for(&v, "independent expectation").is_empty(),
+        "clean test was flagged"
+    );
+    assert_eq!(v["summary"]["by_rule"]["PAR004"], 1);
+    assert_eq!(v["files_scanned"], 2);
+}
+
+#[test]
+fn range_mode_reads_snapshot_fixtures_from_revision() {
+    let repo = Repo::staged("ts_snapshot_range", true);
+    // Delete the reviewed fixture only in the working tree. Range mode must
+    // still see the fixture that exists at HEAD.
+    fs::remove_file(repo.path().join("tests/__snapshots__/calc.test.ts.snap")).unwrap();
+    let out = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "json"]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "deleting the working-tree fixture must not invent PAR005"
+    );
+    let v = json(&out);
+    let found = rules(&v);
+    assert!(
+        !found.contains(&"PAR005".to_string()),
+        "revision fixture was ignored: {found:?}\n{v}"
+    );
+}
+
+#[test]
+fn python_static_rules_cover_par001_to_par005() {
+    let repo = Repo::staged("python", true);
+    let out = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let v = json(&out);
+    let found = rules(&v);
+    for rule in ["PAR001", "PAR002", "PAR003", "PAR004", "PAR005"] {
+        assert!(
+            found.contains(&rule.to_string()),
+            "{rule} missing: {found:?}"
+        );
+    }
+    assert_eq!(findings_for(&v, "test_clean").len(), 0);
+    assert_eq!(findings_for(&v, "with_pytest").len(), 0);
+}
+
+#[test]
+fn rust_static_rules() {
+    let repo = Repo::staged("rust_static", true);
+    let out = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let v = json(&out);
+    let found = rules(&v);
+    for rule in ["PAR001", "PAR002", "PAR004"] {
+        assert!(
+            found.contains(&rule.to_string()),
+            "{rule} missing: {found:?}"
+        );
+    }
+    assert_eq!(findings_for(&v, "clean").len(), 0);
+}
+
+#[test]
+fn working_tree_mode_sees_uncommitted_changes() {
+    let repo = Repo::staged("rust_static", false);
+    let out = repo.run(&["check", "--static-only", "--format", "json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let v = json(&out);
+    assert!(rules(&v).contains(&"PAR001".to_string()));
+    assert_eq!(v["mode"], "working-tree (vs HEAD)");
+}
+
+#[test]
+fn mutation_kills_covered_mutants_and_leaves_tree_clean() {
+    let repo = Repo::staged("rust_mutation", false);
+    let before = fs::read(repo.path().join("src/lib.rs")).unwrap();
+    let out = repo.run(&[
+        "check",
+        "--format",
+        "json",
+        "--max-mutants",
+        "6",
+        "--fail-on-survivors",
+    ]);
+    let after = fs::read(repo.path().join("src/lib.rs")).unwrap();
+    assert_eq!(before, after, "working tree was modified by mutation run");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "survivors should fail with --fail-on-survivors\nstderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v = json(&out);
+    assert_eq!(v["summary"]["baseline_failed"], false);
+    assert!(v["summary"]["mutants"].as_u64().unwrap() <= 6);
+    assert!(v["summary"]["killed"].as_u64().unwrap() >= 1, "{v}");
+    assert!(v["summary"]["survived"].as_u64().unwrap() >= 1, "{v}");
+    assert_eq!(v["mutation"][0]["runner"], "cargo");
+
+    // A survivor must name at least one passing test.
+    let results = v["mutation"][0]["results"].as_array().unwrap();
+    let survivor = results
+        .iter()
+        .find(|r| r["status"] == "survived")
+        .expect("survivor");
+    assert!(!survivor["passing_tests"].as_array().unwrap().is_empty());
+    assert!(survivor["mutant"]["operator"]
+        .as_str()
+        .unwrap()
+        .starts_with("MUT_"));
+}
+
+#[test]
+fn failed_baseline_stops_mutation_with_exit_3() {
+    let repo = Repo::staged("rust_baseline_fail", false);
+    let out = repo.run(&["check", "--format", "json", "--max-mutants", "2"]);
+    assert_eq!(out.status.code(), Some(3));
+    let v = json(&out);
+    assert_eq!(v["summary"]["baseline_failed"], true);
+    assert_eq!(v["mutation"][0]["baseline"]["ok"], false);
+    assert_eq!(v["summary"]["killed"], 0);
+    assert_eq!(v["summary"]["survived"], 0);
+}
+
+#[test]
+fn range_mode_executes_right_revision_with_dirty_worktree() {
+    let repo = Repo::staged("rust_range", true);
+    repo.overlay("rust_range", "dirty");
+    let dirty_source = fs::read_to_string(repo.path().join("src/lib.rs")).unwrap();
+    assert!(dirty_source.contains("dirty_expectation"));
+    assert!(repo.path().join("tests/untracked_failure.rs").exists());
+
+    let out = repo.run(&[
+        "diff",
+        "HEAD~1..HEAD",
+        "--format",
+        "json",
+        "--max-mutants",
+        "3",
+    ]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "range run must ignore the dirty worktree\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v = json(&out);
+    assert_eq!(v["summary"]["baseline_failed"], false);
+    let mutation = &v["mutation"][0];
+    assert_eq!(mutation["baseline"]["ok"], true, "{mutation}");
+    assert_eq!(mutation["baseline"]["failing"], 0);
+    assert_eq!(mutation["baseline"]["passed"], 1);
+    assert!(
+        v["summary"]["killed"].as_u64().unwrap() >= 1,
+        "HEAD's test should kill the mutant: {v}"
+    );
+    assert!(
+        mutation["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["status"] != "baseline_failed"),
+        "dirty test leaked into the run: {mutation}"
+    );
+
+    // The user's dirty worktree is untouched by the run.
+    assert_eq!(
+        fs::read_to_string(repo.path().join("src/lib.rs")).unwrap(),
+        dirty_source
+    );
+}
+
+#[test]
+fn dry_run_plans_mutants_without_running_tests() {
+    let repo = Repo::staged("rust_mutation", false);
+    let out = repo.run(&[
+        "check",
+        "--dry-run",
+        "--format",
+        "json",
+        "--max-mutants",
+        "5",
+    ]);
+    assert_eq!(out.status.code(), Some(0));
+    let v = json(&out);
+    assert_eq!(v["dry_run"], true);
+    assert!(!v["planned_mutants"].as_array().unwrap().is_empty(), "{v}");
+    assert_eq!(
+        v["summary"]["mutants"],
+        v["planned_mutants"].as_array().unwrap().len()
+    );
+    assert!(v["mutation"].as_array().unwrap().is_empty());
+    assert_eq!(v["summary"]["killed"], 0);
+    assert!(
+        !repo.path().join("target").exists(),
+        "dry run must not invoke cargo"
+    );
+}
+
+#[test]
+fn max_mutants_caps_execution() {
+    let repo = Repo::staged("rust_mutation", false);
+    let out = repo.run(&["check", "--format", "json", "--max-mutants", "1"]);
+    let v = json(&out);
+    assert_eq!(v["summary"]["mutants"], 1);
+    let results = v["mutation"][0]["results"].as_array().unwrap();
+    assert_eq!(results.len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn sigint_exits_130_and_cleans_temp_copies() {
+    let repo = Repo::staged("rust_signal", false);
+    let before = fs::read(repo.path().join("src/lib.rs")).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_parrot"))
+        .current_dir(repo.path())
+        .env("TMPDIR", tmp.path())
+        .args(["check", "--max-mutants", "1", "--quiet"])
+        .spawn()
+        .expect("spawn parrot");
+
+    // The baseline test sleeps for 1.5s, so SIGINT lands during a test run.
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let kill = Command::new("kill")
+        .args(["-INT", &child.id().to_string()])
+        .status()
+        .expect("kill -INT");
+    assert!(kill.success(), "failed to signal parrot");
+    let status = child.wait().expect("wait");
+    assert_eq!(status.code(), Some(130), "parrot must exit 130 on SIGINT");
+
+    assert_eq!(
+        fs::read(repo.path().join("src/lib.rs")).unwrap(),
+        before,
+        "working tree changed during interrupted run"
+    );
+    let leftovers: Vec<String> = fs::read_dir(tmp.path())
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().to_string())
+        .filter(|name| name.starts_with("parrot-copy-"))
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "interrupted run left temp copies: {leftovers:?}"
+    );
+}
+
+#[test]
+fn usage_errors_exit_2() {
+    let repo = Repo::staged("rust_static", false);
+    let out = repo.run(&["check", "--timeout-multiplier", "0.01", "--static-only"]);
+    assert_eq!(out.status.code(), Some(2));
+
+    let tmp = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_parrot"))
+        .current_dir(tmp.path())
+        .args(["check", "--static-only"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not a git repository"));
+}
+
+#[test]
+fn diff_without_changes_is_clean() {
+    let repo = Repo::staged("typescript", true);
+    let out = repo.run(&["diff", "HEAD..HEAD", "--static-only", "--format", "json"]);
+    assert_eq!(out.status.code(), Some(0));
+    let v = json(&out);
+    assert_eq!(v["summary"]["findings"], 0);
+    assert_eq!(v["files_scanned"], 0);
+}

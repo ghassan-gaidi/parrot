@@ -1,0 +1,603 @@
+//! TypeScript / JavaScript / TSX extraction.
+
+use super::*;
+use tree_sitter::Node;
+
+const TEST_BASES: &[&str] = &["it", "test", "specify", "describe", "context", "suite"];
+
+struct TestCall<'a> {
+    base: String,
+    title: String,
+    callback: Node<'a>,
+    start_line: usize,
+    end_line: usize,
+}
+
+pub fn extract_tests(file: &ParsedFile) -> Vec<TestFn> {
+    let src = file.bytes();
+    let mut out = Vec::new();
+    walk_tests(file.root(), src, "", &mut out);
+    out
+}
+
+fn walk_tests(node: Node<'_>, src: &[u8], prefix: &str, out: &mut Vec<TestFn>) {
+    let mut i = 0;
+    while let Some(child) = node.named_child(i as u32) {
+        i += 1;
+        if child.kind() == "call_expression" {
+            if let Some(call) = test_call(child, src) {
+                if matches!(call.base.as_str(), "describe" | "context" | "suite") {
+                    let next = if prefix.is_empty() {
+                        call.title.clone()
+                    } else {
+                        format!("{prefix} > {}", call.title)
+                    };
+                    walk_tests(call.callback, src, &next, out);
+                    continue;
+                }
+                let full_name = if prefix.is_empty() {
+                    call.title.clone()
+                } else {
+                    format!("{prefix} > {}", call.title)
+                };
+                out.push(build_test(full_name, &call, src));
+                continue;
+            }
+        }
+        walk_tests(child, src, prefix, out);
+    }
+}
+
+fn test_call<'a>(call: Node<'a>, src: &'a [u8]) -> Option<TestCall<'a>> {
+    let func = call.child_by_field_name("function")?;
+    let ftext = text(func, src).trim();
+    let base = ftext.split('.').next()?.trim();
+    if !TEST_BASES.contains(&base) {
+        return None;
+    }
+    let args = call.child_by_field_name("arguments")?;
+    let mut title = String::new();
+    let mut callback = None;
+    for i in 0..args.named_child_count() {
+        let Some(a) = args.named_child(i as u32) else {
+            continue;
+        };
+        match a.kind() {
+            "string" | "template_string" => {
+                if title.is_empty() {
+                    title = unquote(text(a, src));
+                }
+            }
+            "arrow_function" | "function_expression" | "function_declaration" => {
+                callback = Some(a);
+            }
+            _ => {}
+        }
+    }
+    Some(TestCall {
+        base: base.to_string(),
+        title: if title.is_empty() {
+            format!("<anonymous at {}:{}>", start_line(call), start_col(call))
+        } else {
+            title
+        },
+        callback: callback?,
+        start_line: start_line(call),
+        end_line: end_line(call),
+    })
+}
+
+fn build_test(name: String, call: &TestCall<'_>, src: &[u8]) -> TestFn {
+    let mut acc = Acc::default();
+    collect(call.callback, src, &mut acc);
+    TestFn {
+        name,
+        start_line: call.start_line,
+        end_line: call.end_line,
+        assertions: acc.assertions,
+        calls: acc.calls,
+        mocks: acc.mocks,
+        catch_only: acc.catch_only,
+        snapshot_lines: acc.snapshot_lines,
+    }
+}
+
+#[derive(Default)]
+struct Acc {
+    assertions: Vec<Assertion>,
+    calls: Vec<Call>,
+    mocks: Vec<Mock>,
+    catch_only: bool,
+    snapshot_lines: Vec<usize>,
+}
+
+fn collect(node: Node<'_>, src: &[u8], acc: &mut Acc) {
+    let kind = node.kind();
+    if kind == "call_expression" {
+        inspect_call(node, src, acc);
+    }
+    if kind == "member_expression" {
+        inspect_member_assertion(node, src, acc);
+    }
+    if kind == "try_statement" {
+        inspect_try(node, src, acc);
+    }
+    for i in 0..node.named_child_count() {
+        if let Some(child) = node.named_child(i as u32) {
+            // Do not descend into nested function declarations: their asserts
+            // belong to a helper, not this test.
+            if matches!(
+                child.kind(),
+                "function_declaration" | "function_expression" | "generator_function_declaration"
+            ) && child.id() != node.id()
+            {
+                continue;
+            }
+            collect(child, src, acc);
+        }
+    }
+}
+
+fn inspect_try(node: Node<'_>, src: &[u8], acc: &mut Acc) {
+    let mut has_catch = false;
+    let mut catch_asserts = false;
+    let mut body_has_call = false;
+    for i in 0..node.named_child_count() {
+        let Some(child) = node.named_child(i as u32) else {
+            continue;
+        };
+        if child.kind() == "catch_clause" {
+            has_catch = true;
+            let mut probe = Acc::default();
+            for j in 0..child.named_child_count() {
+                if let Some(c) = child.named_child(j as u32) {
+                    collect(c, src, &mut probe);
+                }
+            }
+            catch_asserts = !probe.assertions.is_empty();
+        } else if child.kind() == "statement_block" {
+            let mut probe = Acc::default();
+            collect(child, src, &mut probe);
+            body_has_call = !probe.calls.is_empty();
+        }
+    }
+    if has_catch && body_has_call && !catch_asserts {
+        acc.catch_only = true;
+    }
+    acc.assertions.push(Assertion {
+        kind: AssertionKind::NoThrow,
+        matcher: "catch-only".into(),
+        line: start_line(node),
+        expected: None,
+        expected_raw: None,
+    });
+}
+
+fn inspect_member_assertion(node: Node<'_>, src: &[u8], acc: &mut Acc) {
+    let t = text(node, src);
+    if !t.contains("expect(") {
+        return;
+    }
+    let prop = t.rsplit('.').next().unwrap_or("").trim();
+    let kind = match prop {
+        "true" | "false" | "ok" | "exist" | "empty" => Some(AssertionKind::Truthy),
+        "null" | "undefined" => Some(AssertionKind::NoneCheck),
+        _ => None,
+    };
+    if let Some(kind) = kind {
+        acc.assertions.push(Assertion {
+            kind,
+            matcher: prop.to_string(),
+            line: start_line(node),
+            expected: None,
+            expected_raw: None,
+        });
+    }
+}
+
+fn inspect_call(node: Node<'_>, src: &[u8], acc: &mut Acc) {
+    let Some(func) = node.child_by_field_name("function") else {
+        return;
+    };
+    let ftext = text(func, src).trim().to_string();
+    let last = last_segment(&ftext);
+    let lowered = ftext.to_ascii_lowercase();
+
+    // --- mocks -------------------------------------------------------------
+    if (lowered.contains("vi.") || lowered.contains("jest."))
+        && matches!(last.as_str(), "fn" | "spyOn" | "mock" | "stub" | "replace")
+    {
+        match last.as_str() {
+            "fn" => {
+                if let Some(target) = assigned_name(node, src) {
+                    acc.mocks.push(Mock {
+                        target,
+                        line: start_line(node),
+                        kind: MockKind::FunctionMock,
+                    });
+                }
+            }
+            "spyOn" | "stub" => {
+                if let Some(arg) = string_arg(node, src, 1) {
+                    acc.mocks.push(Mock {
+                        target: arg,
+                        line: start_line(node),
+                        kind: MockKind::Spy,
+                    });
+                }
+            }
+            "mock" | "replace" => {
+                if let Some(arg) = string_arg(node, src, 0) {
+                    acc.mocks.push(Mock {
+                        target: arg,
+                        line: start_line(node),
+                        kind: MockKind::Module,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // --- assertion matchers ------------------------------------------------
+    if let Some((kind, expected_node, matcher)) = classify_call(&ftext, node, src) {
+        let mut expected = expected_node.map(|n| normalize(n, src));
+        if matches!(kind, AssertionKind::Equality) && expected.is_none() {
+            expected = Some("()".into());
+        }
+        let expected_raw = expected_node.map(|n| super::flatten(text(n, src)));
+        let added_snapshot = matcher == "toMatchInlineSnapshot"
+            || (matcher == "toMatchSnapshot" && call_has_arg(node));
+        if matches!(kind, AssertionKind::Snapshot) && added_snapshot {
+            acc.snapshot_lines.push(start_line(node));
+        }
+        acc.assertions.push(Assertion {
+            kind,
+            matcher,
+            line: start_line(node),
+            expected,
+            expected_raw,
+        });
+    }
+
+    // --- ordinary calls ----------------------------------------------------
+    if !last.is_empty() && !IGNORED_CALLS.contains(&last.as_str()) && !ftext.starts_with("expect(")
+    {
+        acc.calls.push(Call {
+            name: last,
+            line: start_line(node),
+        });
+    }
+}
+
+fn call_has_arg(call: Node<'_>) -> bool {
+    call.child_by_field_name("arguments")
+        .map(|a| a.named_child_count() > 0)
+        .unwrap_or(false)
+}
+
+fn classify_call<'a>(
+    ftext: &str,
+    call: Node<'a>,
+    src: &'a [u8],
+) -> Option<(AssertionKind, Option<Node<'a>>, String)> {
+    let last = last_segment(ftext);
+    let negated = ftext.contains(".not.") || ftext.contains(".not(");
+    let chai = ftext.starts_with("expect(");
+    let node_assert = ftext.starts_with("assert.") || ftext == "assert";
+    let args = call.child_by_field_name("arguments");
+
+    let arg = |idx: usize| -> Option<Node<'a>> { args.and_then(|a| a.named_child(idx as u32)) };
+
+    let kind = match last.as_str() {
+        "toBeTruthy" | "toBeFalsy" | "toBeNaN" => AssertionKind::Truthy,
+        "toBeDefined" | "toBeUndefined" | "toBeInstanceOf" | "toBeTypeOf" => AssertionKind::Defined,
+        "toBeNull" => AssertionKind::NoneCheck,
+        "toHaveLength" => {
+            if arg(0).map(|n| text(n, src).trim() == "0").unwrap_or(false) {
+                AssertionKind::LenNonNegative
+            } else {
+                AssertionKind::General
+            }
+        }
+        "toBeGreaterThanOrEqual" | "toBeLessThanOrEqual" => {
+            if arg(0).map(|n| text(n, src).trim() == "0").unwrap_or(false) {
+                AssertionKind::LenNonNegative
+            } else {
+                AssertionKind::General
+            }
+        }
+        "toBeGreaterThan" | "toBeLessThan" | "toBeCloseTo" => AssertionKind::General,
+        "toMatchInlineSnapshot" | "toMatchSnapshot" => AssertionKind::Snapshot,
+        "toThrow" | "toThrowError" | "toThrowException" => {
+            if negated || chai && ftext.contains(".not.") {
+                AssertionKind::NoThrow
+            } else {
+                AssertionKind::Raises
+            }
+        }
+        "toBe" | "toEqual" | "toStrictEqual" => AssertionKind::Equality,
+        "toContain"
+        | "toContainEqual"
+        | "toMatch"
+        | "toHaveProperty"
+        | "toHaveBeenCalled"
+        | "toHaveBeenCalledTimes"
+        | "toHaveBeenCalledWith"
+        | "toHaveReturnedWith"
+        | "toHaveBeenLastCalledWith"
+        | "toSatisfy"
+        | "toPass"
+        | "toHavePropertyOf" => AssertionKind::General,
+        "isOk" | "isNotOk" | "isErr" => AssertionKind::IsOk,
+        "isDefined" | "isUndefined" | "isTruthy" | "isFalsy" | "isNull" | "isNotNull"
+        | "isTrue" | "isFalse" => AssertionKind::Truthy,
+        "true" | "false" | "ok" | "exist" | "empty" => AssertionKind::Truthy,
+        "null" | "undefined" => AssertionKind::NoneCheck,
+        "equal" | "eql" | "equals" if chai || node_assert => AssertionKind::Equality,
+        "deepEqual" | "deepStrictEqual" | "strictEqual" | "notStrictEqual" if node_assert => {
+            AssertionKind::Equality
+        }
+        "include" | "includes" | "match" | "matches" | "property" | "members" | "above"
+        | "below" | "least" | "most" | "instanceOf" => AssertionKind::General,
+        "throws" | "rejects" if node_assert => AssertionKind::Raises,
+        "doesNotThrow" if node_assert => AssertionKind::NoThrow,
+        "equal" | "eql" | "strictEqual" | "deepEqual" if ftext.starts_with("assert") => {
+            AssertionKind::Equality
+        }
+        _ if node_assert && last == "assert" => AssertionKind::Truthy,
+        _ => return None,
+    };
+
+    let expected = match kind {
+        // assert.equal(actual, expected) puts the oracle second; jest/chai put it first.
+        AssertionKind::Equality if node_assert => arg(1).or_else(|| arg(0)),
+        AssertionKind::Equality => arg(0).or_else(|| arg(1)),
+        _ => None,
+    };
+    Some((kind, expected, last))
+}
+
+const IGNORED_CALLS: &[&str] = &[
+    "expect",
+    "it",
+    "test",
+    "describe",
+    "beforeEach",
+    "afterEach",
+    "beforeAll",
+    "afterAll",
+    "toBe",
+    "toEqual",
+    "toStrictEqual",
+    "toBeDefined",
+    "toBeTruthy",
+    "toBeFalsy",
+    "toBeNull",
+    "toContain",
+    "toMatch",
+    "toHaveLength",
+    "toThrow",
+    "toMatchSnapshot",
+    "toMatchInlineSnapshot",
+    "not",
+    "fn",
+    "spyOn",
+    "mock",
+    "mockReturnValue",
+    "mockImplementation",
+    "mockResolvedValue",
+    "mockRejectedValue",
+    "mockClear",
+    "mockReset",
+    "toHaveBeenCalled",
+    "toHaveBeenCalledWith",
+    "toHaveBeenCalledTimes",
+];
+
+fn last_segment(ftext: &str) -> String {
+    ftext
+        .rsplit('.')
+        .next()
+        .unwrap_or(ftext)
+        .trim()
+        .trim_matches(|c: char| c == ')' || c == '(' || c.is_whitespace())
+        .to_string()
+}
+
+fn string_arg(call: Node<'_>, src: &[u8], idx: usize) -> Option<String> {
+    let args = call.child_by_field_name("arguments")?;
+    let node = args.named_child(idx as u32)?;
+    if matches!(node.kind(), "string" | "template_string") {
+        Some(unquote(text(node, src)))
+    } else {
+        None
+    }
+}
+
+fn unquote(raw: &str) -> String {
+    let t = raw.trim();
+    let t = t.strip_prefix('`').unwrap_or(t);
+    let t = t.strip_suffix('`').unwrap_or(t);
+    let t = t.strip_prefix('"').unwrap_or(t);
+    let t = t.strip_suffix('"').unwrap_or(t);
+    let t = t.strip_prefix('\'').unwrap_or(t);
+    t.strip_suffix('\'').unwrap_or(t).to_string()
+}
+
+fn assigned_name(call: Node<'_>, src: &[u8]) -> Option<String> {
+    let mut node = call;
+    for _ in 0..3 {
+        let parent = node.parent()?;
+        if parent.kind() == "variable_declarator" {
+            let name = parent.child_by_field_name("name")?;
+            return Some(text(name, src).to_string());
+        }
+        if parent.kind() == "assignment_expression" {
+            let left = parent.child_by_field_name("left")?;
+            return Some(text(left, src).to_string());
+        }
+        node = parent;
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// Production function extraction
+// ---------------------------------------------------------------------------
+
+pub fn extract_functions(file: &ParsedFile) -> Vec<FunctionSpan> {
+    let src = file.bytes();
+    let mut out = Vec::new();
+    collect_functions(file.root(), src, &mut out);
+    out
+}
+
+fn collect_functions(node: Node<'_>, src: &[u8], out: &mut Vec<FunctionSpan>) {
+    for i in 0..node.named_child_count() {
+        let Some(child) = node.named_child(i as u32) else {
+            continue;
+        };
+        match child.kind() {
+            "function_declaration" => {
+                if let Some(span) = function_span(child, src) {
+                    out.push(span);
+                }
+            }
+            "method_definition" => {
+                if let Some(span) = function_span(child, src) {
+                    out.push(span);
+                }
+            }
+            "variable_declarator" => {
+                if let Some(value) = child.child_by_field_name("value") {
+                    if matches!(value.kind(), "arrow_function" | "function_expression") {
+                        if let Some(name) = child.child_by_field_name("name") {
+                            let name_text = text(name, src).to_string();
+                            if let Some(span) = span_of(value, &name_text, "function", src) {
+                                out.push(span);
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        collect_functions(child, src, out);
+    }
+}
+
+fn function_span(node: Node<'_>, src: &[u8]) -> Option<FunctionSpan> {
+    let name_node = node
+        .child_by_field_name("name")
+        .or_else(|| node.child_by_field_name("property"))?;
+    let name = text(name_node, src).to_string();
+    span_of(node, &name, node.kind(), src)
+}
+
+fn span_of(node: Node<'_>, name: &str, kind: &str, src: &[u8]) -> Option<FunctionSpan> {
+    let body = node.child_by_field_name("body")?;
+    let mut returns = Vec::new();
+    let mut raw_returns = Vec::new();
+    let mut calls = Vec::new();
+    collect_returns_and_calls(body, src, &mut returns, &mut raw_returns, &mut calls, true);
+    // Concise arrow functions return their expression body implicitly.
+    if body.kind() != "statement_block" {
+        returns.push(normalize(body, src));
+        raw_returns.push(super::flatten(text(body, src)));
+        returns.sort();
+        returns.dedup();
+        raw_returns.sort();
+        raw_returns.dedup();
+    }
+    Some(FunctionSpan {
+        name: name.to_string(),
+        kind: kind.to_string(),
+        start_line: start_line(node),
+        end_line: end_line(node),
+        is_test: is_test_callback(node, src),
+        returns,
+        raw_returns,
+        calls,
+    })
+}
+
+fn is_test_callback(node: Node<'_>, src: &[u8]) -> bool {
+    let mut current = node;
+    while let Some(parent) = current.parent() {
+        if parent.kind() == "arguments" {
+            if let Some(call) = parent.parent() {
+                if call.kind() == "call_expression" {
+                    if let Some(func) = call.child_by_field_name("function") {
+                        let base = text(func, src).trim().to_string();
+                        let base = base.split('.').next().unwrap_or("");
+                        if TEST_BASES.contains(&base) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        current = parent;
+    }
+    false
+}
+
+fn collect_returns_and_calls(
+    node: Node<'_>,
+    src: &[u8],
+    returns: &mut Vec<String>,
+    raw_returns: &mut Vec<String>,
+    calls: &mut Vec<String>,
+    top: bool,
+) {
+    for i in 0..node.named_child_count() {
+        let Some(child) = node.named_child(i as u32) else {
+            continue;
+        };
+        match child.kind() {
+            "return_statement" => {
+                if let Some(arg) = child.named_child(0) {
+                    returns.push(normalize(arg, src));
+                    raw_returns.push(super::flatten(text(arg, src)));
+                }
+            }
+            "call_expression" => {
+                if let Some(func) = child.child_by_field_name("function") {
+                    let last = last_segment(text(func, src));
+                    if !last.is_empty() {
+                        calls.push(last);
+                    }
+                }
+            }
+            "arrow_function" | "function_expression" | "function_declaration" => continue,
+            _ => {}
+        }
+        collect_returns_and_calls(child, src, returns, raw_returns, calls, false);
+    }
+    if top {
+        // keep order deterministic
+        returns.sort();
+        returns.dedup();
+        raw_returns.sort();
+        raw_returns.dedup();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrow_implicit_return_is_lowered() {
+        let src = "const subtotal = (price: number, qty: number) => price * qty;\n";
+        let parsed = ParsedFile::parse(src, Language::TypeScript).unwrap();
+        let funcs = parsed.extract_functions();
+        let f = funcs
+            .iter()
+            .find(|f| f.name == "subtotal")
+            .expect("subtotal");
+        assert_eq!(f.returns, vec!["(* price qty)"]);
+        assert_eq!(f.raw_returns, vec!["price*qty"]);
+    }
+}

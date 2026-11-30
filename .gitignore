@@ -1,0 +1,6 @@
+/target
+# Fetched reference datasets (AIDev, SWE-bench samples) live here.
+/refs
+/data
+# Benchmark scratch space
+/benches/.scratch

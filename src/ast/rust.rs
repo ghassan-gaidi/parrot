@@ -1,0 +1,517 @@
+//! Rust (`cargo test`) extraction.
+
+use super::*;
+use tree_sitter::Node;
+
+pub fn extract_tests(file: &ParsedFile) -> Vec<TestFn> {
+    let src = file.bytes();
+    let mut out = Vec::new();
+    collect_tests(file.root(), src, &mut out);
+    out
+}
+
+fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
+    for i in 0..node.named_child_count() {
+        let Some(child) = node.named_child(i as u32) else {
+            continue;
+        };
+        if child.kind() == "function_item" {
+            let attrs = attributes(child, src);
+            let is_test = attrs.iter().any(|a| {
+                a.contains("test")
+                    || a.contains("rstest")
+                    || a.contains("quickcheck")
+                    || a.contains("proptest")
+            });
+            if is_test {
+                let name = function_name(child, src);
+                let mut acc = Acc::default();
+                let mut has_should_panic = false;
+                for a in &attrs {
+                    if a.contains("should_panic") {
+                        has_should_panic = true;
+                    }
+                }
+                if let Some(body) = child.child_by_field_name("body") {
+                    collect(body, src, &mut acc);
+                }
+                if has_should_panic {
+                    acc.assertions.push(Assertion {
+                        kind: AssertionKind::Raises,
+                        matcher: "should_panic".into(),
+                        line: start_line(child),
+                        expected: None,
+                        expected_raw: None,
+                    });
+                }
+                out.push(TestFn {
+                    name,
+                    start_line: start_line(child),
+                    end_line: end_line(child),
+                    assertions: acc.assertions,
+                    calls: acc.calls,
+                    mocks: acc.mocks,
+                    catch_only: acc.catch_only,
+                    snapshot_lines: acc.snapshot_lines,
+                });
+            }
+        }
+        collect_tests(child, src, out);
+    }
+}
+
+fn attributes(func: Node<'_>, src: &[u8]) -> Vec<String> {
+    let mut attrs = Vec::new();
+    let mut current = func.prev_named_sibling();
+    while let Some(node) = current {
+        if node.kind() == "attribute_item" {
+            attrs.push(text(node, src).to_string());
+        } else if node.kind() != "line_comment" {
+            break;
+        }
+        current = node.prev_named_sibling();
+    }
+    attrs
+}
+
+fn function_name(func: Node<'_>, src: &[u8]) -> String {
+    let base = func
+        .child_by_field_name("name")
+        .map(|n| text(n, src).to_string())
+        .unwrap_or_else(|| "<anonymous>".into());
+    let mut parts = vec![base];
+    let mut current = func.parent();
+    while let Some(p) = current {
+        if p.kind() == "mod_item" {
+            if let Some(n) = p.child_by_field_name("name") {
+                parts.insert(0, text(n, src).to_string());
+            }
+        } else if p.kind() == "impl_item" {
+            if let Some(t) = p.child_by_field_name("type") {
+                parts.insert(0, text(t, src).to_string());
+            }
+        }
+        current = p.parent();
+    }
+    parts.join("::")
+}
+
+#[derive(Default)]
+struct Acc {
+    assertions: Vec<Assertion>,
+    calls: Vec<Call>,
+    mocks: Vec<Mock>,
+    catch_only: bool,
+    snapshot_lines: Vec<usize>,
+}
+
+fn collect(node: Node<'_>, src: &[u8], acc: &mut Acc) {
+    match node.kind() {
+        "macro_invocation" => inspect_macro(node, src, acc),
+        "call_expression" => inspect_call(node, src, acc),
+        _ => {}
+    }
+    for i in 0..node.named_child_count() {
+        let Some(child) = node.named_child(i as u32) else {
+            continue;
+        };
+        if child.kind() == "function_item" && child.id() != node.id() {
+            continue;
+        }
+        collect(child, src, acc);
+    }
+}
+
+fn macro_name(node: Node<'_>, src: &[u8]) -> String {
+    node.child_by_field_name("macro")
+        .map(|n| text(n, src).trim().to_string())
+        .unwrap_or_default()
+        .rsplit("::")
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn macro_args(node: Node<'_>, src: &[u8]) -> Vec<String> {
+    // tree-sitter-rust exposes macro contents as a token tree; split the raw
+    // text on top-level commas so arguments stay usable without expression
+    // nodes.
+    let Some(tree) = node.child_by_field_name("token_tree").or_else(|| {
+        (0..node.named_child_count())
+            .filter_map(|i| node.named_child(i as u32))
+            .find(|n| n.kind() == "token_tree")
+    }) else {
+        return Vec::new();
+    };
+    let body = text(tree, src);
+    let inner = body
+        .trim()
+        .strip_prefix('(')
+        .and_then(|s| s.strip_suffix(')'))
+        .unwrap_or(body.trim());
+    split_top_level(inner)
+}
+
+fn split_top_level(input: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut depth = 0i32;
+    let mut current = String::new();
+    let mut in_string = false;
+    let mut escape = false;
+    for c in input.chars() {
+        if in_string {
+            current.push(c);
+            if escape {
+                escape = false;
+            } else if c == '\\' {
+                escape = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                in_string = true;
+                current.push(c);
+            }
+            '(' | '[' | '{' => {
+                depth += 1;
+                current.push(c);
+            }
+            ')' | ']' | '}' => {
+                depth -= 1;
+                current.push(c);
+            }
+            ',' if depth == 0 => {
+                out.push(current.trim().to_string());
+                current.clear();
+            }
+            _ => current.push(c),
+        }
+    }
+    if !current.trim().is_empty() {
+        out.push(current.trim().to_string());
+    }
+    out
+}
+
+fn inspect_macro(node: Node<'_>, src: &[u8], acc: &mut Acc) {
+    let name = macro_name(node, src);
+    let line = start_line(node);
+    let args = macro_args(node, src);
+    let first = args.first().cloned().unwrap_or_default();
+    let raw_arg = |idx: usize| args.get(idx).cloned().unwrap_or_default();
+    let (kind, expected, expected_raw): (Option<AssertionKind>, Option<String>, Option<String>) =
+        match name.as_str() {
+            "assert" => {
+                let (kind, exp) = classify_condition_text(&first);
+                (Some(kind), exp, None)
+            }
+            "debug_assert" => (Some(AssertionKind::Truthy), None, None),
+            "assert_eq" | "debug_assert_eq" => (
+                Some(AssertionKind::Equality),
+                Some(normalize_flat(&raw_arg(1))),
+                Some(flatten(&raw_arg(1))),
+            ),
+            "assert_ne" | "debug_assert_ne" => (Some(AssertionKind::General), None, None),
+            "matches" => (Some(AssertionKind::General), None, None),
+            "assert_snapshot"
+            | "assert_debug_snapshot"
+            | "assert_json_snapshot"
+            | "assert_yaml_snapshot"
+            | "assert_csv_snapshot"
+            | "assert_compact_debug_snapshot" => (Some(AssertionKind::Snapshot), None, None),
+            "fail" | "panic" => (Some(AssertionKind::Raises), None, None),
+            _ => (None, None, None),
+        };
+
+    if let Some(kind) = kind {
+        if kind == AssertionKind::Snapshot {
+            acc.snapshot_lines.push(line);
+        }
+        acc.assertions.push(Assertion {
+            kind,
+            matcher: format!("{name}!"),
+            line,
+            expected,
+            expected_raw,
+        });
+    }
+
+    // Expressions inside macro token trees are not parsed into nodes, so
+    // recover call-like identifiers (e.g. `assert_eq!(add(a, b), ...)`)
+    // textually for mock/call correlation in the rules.
+    for arg in &args {
+        for call in calls_in_text(arg) {
+            acc.calls.push(Call { name: call, line });
+        }
+    }
+}
+
+fn calls_in_text(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::new();
+    for (i, c) in text.char_indices() {
+        if c != '(' {
+            continue;
+        }
+        let mut j = i;
+        while j > 0 && bytes[j - 1].is_ascii_whitespace() {
+            j -= 1;
+        }
+        let end = j;
+        while j > 0 {
+            let b = bytes[j - 1];
+            if b.is_ascii_alphanumeric() || b == b'_' || b == b':' {
+                j -= 1;
+            } else {
+                break;
+            }
+        }
+        let name = &text[j..end];
+        let short = name.rsplit("::").next().unwrap_or(name);
+        if !short.is_empty()
+            && short
+                .chars()
+                .next()
+                .map(|c| c.is_alphabetic())
+                .unwrap_or(false)
+            && !matches!(
+                short,
+                "assert"
+                    | "assert_eq"
+                    | "assert_ne"
+                    | "debug_assert"
+                    | "debug_assert_eq"
+                    | "debug_assert_ne"
+                    | "matches"
+                    | "panic"
+                    | "format"
+                    | "vec"
+                    | "Some"
+                    | "Ok"
+                    | "Err"
+                    | "if"
+                    | "while"
+                    | "for"
+                    | "match"
+            )
+        {
+            out.push(short.to_string());
+        }
+    }
+    out
+}
+
+fn classify_condition_text(cond: &str) -> (AssertionKind, Option<String>) {
+    let c = cond.trim();
+    if c.contains(".is_some()") || c.contains(".is_none()") {
+        return (AssertionKind::Defined, None);
+    }
+    if c.contains(".is_ok()") || c.contains(".is_err()") {
+        return (AssertionKind::IsOk, None);
+    }
+    if (c.contains("len()") || c.contains(".len("))
+        && (c.contains(">= 0") || c.contains("> 0") || c.contains("!= 0"))
+        && c.contains("len")
+    {
+        return (AssertionKind::LenNonNegative, None);
+    }
+    if let Some((left, right)) = c.split_once("==") {
+        if !left.contains('!') && !right.contains('!') {
+            let rhs = right.trim();
+            if rhs != "true" && rhs != "false" {
+                return (AssertionKind::Equality, Some(normalize_flat(rhs)));
+            }
+        }
+    }
+    if c.contains("matches!") {
+        return (AssertionKind::General, None);
+    }
+    if c.contains(".contains(")
+        || c.contains(".is_empty()")
+        || c.contains(".starts_with(")
+        || c.contains(".ends_with(")
+    {
+        return (AssertionKind::General, None);
+    }
+    if c == "true" || c == "false" {
+        return (AssertionKind::Truthy, None);
+    }
+    if c.contains("<") || c.contains(">") || c.contains("!=") || c.contains(".contains(") {
+        return (AssertionKind::General, None);
+    }
+    (AssertionKind::Truthy, None)
+}
+
+fn inspect_call(node: Node<'_>, src: &[u8], acc: &mut Acc) {
+    let Some(func) = node.child_by_field_name("function") else {
+        return;
+    };
+    let ftext = text(func, src).trim().to_string();
+    let last = ftext.rsplit('.').next().unwrap_or(&ftext).to_string();
+
+    // mockall-style mock construction / expectations
+    let is_mock = (last == "new" && ftext.contains("Mock"))
+        || (last.starts_with("expect_") && ftext.contains("mock"));
+    if is_mock {
+        acc.mocks.push(Mock {
+            target: ftext.clone(),
+            line: start_line(node),
+            kind: MockKind::FunctionMock,
+        });
+    }
+
+    if !last.is_empty() && !IGNORED.contains(&last.as_str()) {
+        acc.calls.push(Call {
+            name: last,
+            line: start_line(node),
+        });
+    }
+}
+
+const IGNORED: &[&str] = &[
+    "new",
+    "clone",
+    "unwrap",
+    "expect",
+    "to_string",
+    "to_owned",
+    "as_str",
+    "iter",
+    "collect",
+    "into",
+    "len",
+    "is_empty",
+    "is_some",
+    "is_none",
+    "is_ok",
+    "is_err",
+];
+
+pub fn flatten(raw: &str) -> String {
+    raw.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn normalize_flat(raw: &str) -> String {
+    flatten(raw)
+        .chars()
+        .filter(|c| !matches!(c, '(' | ')'))
+        .collect()
+}
+
+// ---------------------------------------------------------------------------
+// Production functions
+// ---------------------------------------------------------------------------
+
+pub fn extract_functions(file: &ParsedFile) -> Vec<FunctionSpan> {
+    let src = file.bytes();
+    let mut out = Vec::new();
+    collect_functions(file.root(), src, &mut out);
+    out
+}
+
+fn collect_functions(node: Node<'_>, src: &[u8], out: &mut Vec<FunctionSpan>) {
+    for i in 0..node.named_child_count() {
+        let Some(child) = node.named_child(i as u32) else {
+            continue;
+        };
+        if child.kind() == "function_item" {
+            let attrs = attributes(child, src);
+            let is_test = attrs.iter().any(|a| {
+                a.contains("test")
+                    || a.contains("rstest")
+                    || a.contains("quickcheck")
+                    || a.contains("proptest")
+            });
+            if let Some(body) = child.child_by_field_name("body") {
+                let mut returns = Vec::new();
+                let mut raw_returns = Vec::new();
+                let mut calls = Vec::new();
+                walk_returns(body, src, &mut returns, &mut raw_returns, &mut calls);
+                if let Some(tail) = tail_expression(body, src) {
+                    returns.push(normalize(tail, src));
+                    raw_returns.push(flatten(text(tail, src)));
+                }
+                returns.sort();
+                returns.dedup();
+                raw_returns.sort();
+                raw_returns.dedup();
+                out.push(FunctionSpan {
+                    name: function_name(child, src),
+                    kind: "function".into(),
+                    start_line: start_line(child),
+                    end_line: end_line(child),
+                    is_test,
+                    returns,
+                    raw_returns,
+                    calls,
+                });
+            }
+        }
+        collect_functions(child, src, out);
+    }
+}
+
+fn walk_returns(
+    node: Node<'_>,
+    src: &[u8],
+    returns: &mut Vec<String>,
+    raw_returns: &mut Vec<String>,
+    calls: &mut Vec<String>,
+) {
+    for i in 0..node.named_child_count() {
+        let Some(child) = node.named_child(i as u32) else {
+            continue;
+        };
+        match child.kind() {
+            "return_expression" => {
+                if let Some(arg) = child.named_child(0) {
+                    returns.push(normalize(arg, src));
+                    raw_returns.push(flatten(text(arg, src)));
+                }
+            }
+            "call_expression" | "macro_invocation" => {
+                let n = if child.kind() == "call_expression" {
+                    child
+                        .child_by_field_name("function")
+                        .map(|f| {
+                            let t = text(f, src).trim();
+                            t.rsplit('.').next().unwrap_or(t).to_string()
+                        })
+                        .unwrap_or_default()
+                } else {
+                    macro_name(child, src)
+                };
+                if !n.is_empty() {
+                    calls.push(n);
+                }
+            }
+            "function_item" => continue,
+            _ => {}
+        }
+        walk_returns(child, src, returns, raw_returns, calls);
+    }
+}
+
+fn tail_expression<'a>(body: Node<'a>, _src: &[u8]) -> Option<Node<'a>> {
+    for i in (0..body.named_child_count()).rev() {
+        let node = body.named_child(i as u32)?;
+        if matches!(node.kind(), "line_comment" | "block_comment") {
+            continue;
+        }
+        let kind = node.kind();
+        if kind.ends_with("_expression")
+            || kind == "call_expression"
+            || kind == "identifier"
+            || kind == "if_expression"
+            || kind == "match_expression"
+            || kind == "block"
+        {
+            return Some(node);
+        }
+        return None;
+    }
+    None
+}
