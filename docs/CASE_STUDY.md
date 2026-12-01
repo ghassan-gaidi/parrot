@@ -150,6 +150,12 @@ to recognize assertion helper calls whose method name starts with `assert_`
 configurable helper allowlist would handle helpers with other names without
 pretending every helper is an assertion.
 
+> **Update (2026-12-01):** assertion-helper recognition was added while running
+> the second case study. Re-running
+> `parrot diff b80cd53^1..b80cd53 --static-only` on this revision now reports
+> **0 static findings**. The triage above is kept as a record of the original
+> 0.1.0 behavior. See [`CASE_STUDY_2.md`](CASE_STUDY_2.md).
+
 ## Mutation results
 
 The PR changed condition logic in `FileTypes::should_ignore`. Parrot generated
@@ -192,7 +198,8 @@ evidence that the whole `fd` suite is strong.
 ## What needs work
 
 - **PAR001 did not recognize this project's custom assertion helper.** Both
-  findings (2/2) were false positives on the new tests in this PR.
+  findings (2/2) were false positives on the new tests in this PR. Fixed after
+  the second case study; a re-run reports 0 findings.
 - **Cold Rust runs are not instant.** 91.6 seconds of the 108.3-second run was
   the baseline build/test; the mutation engine itself was much cheaper.
 - **One PR is not a precision study.** This sample is intentionally small and

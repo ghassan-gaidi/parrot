@@ -51,6 +51,14 @@ test("creates user", async () => {
 
 If a test has no calls and no assertions, it is ignored rather than reported.
 
+Two precision exceptions apply. A test that calls a project assertion helper
+(`assert_output(...)`, `assertSnapshot(...)` — names starting with `assert_` or
+`assert` plus a capital letter) is not reported, because the helper's body is
+outside the static pass. A raise assertion that pins a message
+(`pytest.raises(..., match=...)`, `assertRaisesRegex`, `toThrow("message")`,
+`#[should_panic(expected = "...")]`) is treated as a real behavioral check, not
+as error theater.
+
 ## PAR002 — Existence-only assertion
 
 **Severity:** warning
