@@ -137,6 +137,7 @@ Full reference: [docs/CLI.md](docs/CLI.md).
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, modules, snapshots, extension points. |
 | [docs/CASE_STUDY.md](docs/CASE_STUDY.md) | Real-world audit of `sharkdp/fd` PR #2100, including a false-positive triage. |
 | [docs/CASE_STUDY_2.md](docs/CASE_STUDY_2.md) | Starlette and Zustand PR audits, the tool defects they exposed, and the fixes with before/after evidence. |
+| [docs/SEEDED_STUDY.md](docs/SEEDED_STUDY.md) | Measured precision and recall on a labelled seeded corpus in three unseen repositories. |
 | [BENCHMARKS.md](BENCHMARKS.md) | Measured results and reference corpora. |
 
 ## Development

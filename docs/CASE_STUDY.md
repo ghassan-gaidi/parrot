@@ -90,6 +90,12 @@ inside the isolated revision snapshot. After the baseline, the nine mutant runs
 took approximately **16.7 seconds total**, or **~1.85 seconds per mutant**. Peak
 resident memory was **682 MB**.
 
+> **Scope note (2026-12-01):** this run used the full Rust suite because the
+> changed integration test file could not be selected by cargo at the time. After
+> the `--test` scoping fix made for the seeded study, the same audit runs the 126
+> tests in `tests/tests.rs` only and still kills 9/9 mutants. The numbers above
+> are the original 0.1.0 measurements.
+
 ## Static findings
 
 Parrot reported two `PAR001` errors:
