@@ -1,11 +1,17 @@
 [package]
-name = "parrot"
+name = "parrot-audit"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Diff-scoped AST linting and mutation testing for parroted AI-generated tests"
 license = "MIT"
-repository = "https://github.com/example/parrot"
+readme = "README.md"
+repository = "https://github.com/ghassan-gaidi/parrot"
+homepage = "https://github.com/ghassan-gaidi/parrot"
+documentation = "https://docs.rs/parrot-audit"
+keywords = ["testing", "mutation-testing", "static-analysis", "ai", "cli"]
+categories = ["development-tools::testing", "command-line-utilities"]
+exclude = ["/.freebuff", "/data", "/refs", "/target"]
 
 [[bin]]
 name = "parrot"
