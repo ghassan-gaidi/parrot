@@ -135,6 +135,7 @@ Full reference: [docs/CLI.md](docs/CLI.md).
 | [docs/MUTATION.md](docs/MUTATION.md) | Operators, isolation, timeouts, survivor workflow. |
 | [docs/CLI.md](docs/CLI.md) | Flags, ranges, exit codes, JSON shape, CI. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, modules, snapshots, extension points. |
+| [docs/CASE_STUDY.md](docs/CASE_STUDY.md) | Real-world audit of `sharkdp/fd` PR #2100, including a false-positive triage. |
 | [BENCHMARKS.md](BENCHMARKS.md) | Measured results and reference corpora. |
 
 ## Development
