@@ -25,6 +25,10 @@ describe("calc", () => {
     expect(add(1, 2)).toMatchInlineSnapshot(`3`);
   });
 
+  it("asserts the thrown message", () => {
+    expect(() => add("a" as unknown as number, 1)).toThrow("not a number");
+  });
+
   it("asserts an independent expectation", () => {
     expect(add(2, 2)).toBe(4);
     expect(subtotal(2, 3)).toBe(6);

@@ -312,6 +312,10 @@ fn classify_call<'a>(
         "toThrow" | "toThrowError" | "toThrowException" => {
             if negated || chai && ftext.contains(".not.") {
                 AssertionKind::NoThrow
+            } else if arg(0).is_some() {
+                // `toThrow("boom")` / `toThrow(/boom/)` pins a message, so it
+                // verifies behavior instead of only the throw itself.
+                AssertionKind::General
             } else {
                 AssertionKind::Raises
             }

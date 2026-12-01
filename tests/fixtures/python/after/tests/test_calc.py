@@ -38,3 +38,8 @@ def test_clean():
     assert compute(2, 2) == 4
     with pytest.raises(TypeError):
         compute("a", 1)
+
+
+def test_raises_with_message():
+    with pytest.raises(TypeError, match="unsupported operand"):
+        compute("a", 1)

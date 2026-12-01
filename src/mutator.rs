@@ -73,15 +73,36 @@ impl Mutant {
     }
 
     pub fn diff(&self) -> String {
-        let original_line = &self.line_text;
-        let mutated_line = if self.original.is_empty() {
-            original_line.clone()
+        // Multi-line expressions (object literals, blocks, chained calls) do
+        // not appear verbatim in `line_text`, so rewriting the first line
+        // would print an unchanged `-`/`+` pair. Show the expression instead.
+        let multiline = !self.original.is_empty() && !self.line_text.contains(&self.original);
+        let (removed, added) = if self.original.is_empty() {
+            (self.line_text.clone(), self.line_text.clone())
+        } else if multiline {
+            (self.original.clone(), self.replacement.clone())
         } else {
-            original_line.replacen(&self.original, &self.replacement, 1)
+            (
+                self.line_text.clone(),
+                self.line_text
+                    .replacen(&self.original, &self.replacement, 1),
+            )
         };
+        let removed = removed
+            .lines()
+            .map(|l| format!("-{l}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let added = added
+            .lines()
+            .map(|l| format!("+{l}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let label = if multiline { " (expression)" } else { "" };
         format!(
-            "--- a/{}\n+++ b/{}\n@@ line {} @@\n-{}\n+{}",
-            self.file, self.file, self.line, original_line, mutated_line
+            "--- a/{file}\n+++ b/{file}\n@@ line {line}{label} @@\n{removed}\n{added}",
+            file = self.file,
+            line = self.line,
         )
     }
 }
@@ -497,6 +518,28 @@ mod tests {
             .find(|m| m.operator == Operator::ReturnZero)
             .expect("tail return mutant");
         assert_eq!(tail.replacement, "Default::default()");
+    }
+
+    #[test]
+    fn multiline_replacement_diff_is_not_a_noop() {
+        let mutant = Mutant {
+            id: "M001".into(),
+            file: "src/store.ts".into(),
+            path: PathBuf::from("src/store.ts"),
+            line: 12,
+            operator: Operator::ReturnZero,
+            function: "factory".into(),
+            description: "return: replace return value with `undefined`".into(),
+            original: "{\n  then(cb) {}\n}".into(),
+            replacement: "undefined".into(),
+            start_byte: 0,
+            end_byte: 0,
+            line_text: "      return {".into(),
+        };
+        let diff = mutant.diff();
+        assert!(diff.contains("@@ line 12 (expression) @@"), "{diff}");
+        assert!(diff.contains("-{\n-  then(cb) {}\n-}"), "{diff}");
+        assert!(diff.contains("+undefined"), "{diff}");
     }
 
     #[test]

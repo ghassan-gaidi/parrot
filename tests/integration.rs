@@ -126,6 +126,10 @@ fn typescript_static_rules_cover_par001_to_par005() {
         findings_for(&v, "independent expectation").is_empty(),
         "clean test was flagged"
     );
+    assert!(
+        findings_for(&v, "thrown message").is_empty(),
+        "toThrow(message) was treated as error-only theater"
+    );
     assert_eq!(v["summary"]["by_rule"]["PAR004"], 1);
     assert_eq!(v["files_scanned"], 2);
 }
@@ -165,6 +169,11 @@ fn python_static_rules_cover_par001_to_par005() {
     }
     assert_eq!(findings_for(&v, "test_clean").len(), 0);
     assert_eq!(findings_for(&v, "with_pytest").len(), 0);
+    assert_eq!(
+        findings_for(&v, "raises_with_message").len(),
+        0,
+        "pytest.raises(match=...) was treated as error-only theater"
+    );
 }
 
 #[test]
@@ -181,6 +190,16 @@ fn rust_static_rules() {
         );
     }
     assert_eq!(findings_for(&v, "clean").len(), 0);
+    assert_eq!(
+        findings_for(&v, "helper_assertion").len(),
+        0,
+        "assert_* helper call was treated as a missing assertion"
+    );
+    assert_eq!(
+        findings_for(&v, "panic_with_message").len(),
+        0,
+        "should_panic(expected) was treated as error-only theater"
+    );
 }
 
 #[test]

@@ -27,9 +27,13 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
                 let name = function_name(child, src);
                 let mut acc = Acc::default();
                 let mut has_should_panic = false;
+                let mut pins_message = false;
                 for a in &attrs {
                     if a.contains("should_panic") {
                         has_should_panic = true;
+                        // `#[should_panic(expected = "...")]` pins the panic
+                        // message, so it is a real behavioral assertion.
+                        pins_message = a.contains("expected");
                     }
                 }
                 if let Some(body) = child.child_by_field_name("body") {
@@ -37,8 +41,16 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
                 }
                 if has_should_panic {
                     acc.assertions.push(Assertion {
-                        kind: AssertionKind::Raises,
-                        matcher: "should_panic".into(),
+                        kind: if pins_message {
+                            AssertionKind::General
+                        } else {
+                            AssertionKind::Raises
+                        },
+                        matcher: if pins_message {
+                            "should_panic(expected)".into()
+                        } else {
+                            "should_panic".into()
+                        },
                         line: start_line(child),
                         expected: None,
                         expected_raw: None,

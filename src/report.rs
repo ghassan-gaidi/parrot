@@ -35,6 +35,7 @@ pub struct Report {
     pub mutation: Vec<RunOutcome>,
     pub mutants_generated: usize,
     pub dry_run: bool,
+    pub static_only: bool,
     pub planned_mutants: Vec<Mutant>,
     pub summary: Summary,
 }
@@ -101,7 +102,9 @@ fn print_text(report: &Report) {
     }
     println!();
 
-    if report.dry_run {
+    if report.static_only {
+        println!("mutation: skipped (--static-only)");
+    } else if report.dry_run {
         println!(
             "mutation: {} mutant(s) planned (dry run)",
             report.planned_mutants.len()
@@ -194,7 +197,21 @@ fn print_text(report: &Report) {
                 if result.passing_tests.is_empty() {
                     println!("    passing tests: <none reported>");
                 } else {
-                    println!("    passing tests: {}", result.passing_tests.join(", "));
+                    // Hundreds of names bury the survivor itself; keep the
+                    // output actionable and point at the full JSON instead.
+                    let shown = result.passing_tests.len().min(5);
+                    println!(
+                        "    passing tests: {}{}",
+                        result.passing_tests[..shown].join(", "),
+                        if result.passing_tests.len() > shown {
+                            format!(
+                                " … and {} more (see --format json)",
+                                result.passing_tests.len() - shown
+                            )
+                        } else {
+                            String::new()
+                        }
+                    );
                 }
             }
         }

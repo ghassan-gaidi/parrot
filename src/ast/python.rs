@@ -227,7 +227,9 @@ fn inspect_call(node: Node<'_>, src: &[u8], acc: &mut Acc) {
             "assertIsNone" | "assertIsNotNone" => AssertionKind::NoneCheck,
             "assertIn" | "assertNotIn" | "assertGreater" | "assertLess" | "assertGreaterEqual"
             | "assertLessEqual" | "assertRegex" | "assertCountEqual" => AssertionKind::General,
-            "assertRaises" | "assertRaisesRegex" => AssertionKind::Raises,
+            "assertRaises" => AssertionKind::Raises,
+            // The regex form pins the message, not just the exception type.
+            "assertRaisesRegex" => AssertionKind::General,
             _ => AssertionKind::General,
         };
         let args = node.child_by_field_name("arguments");
@@ -313,14 +315,65 @@ fn inspect_call(node: Node<'_>, src: &[u8], acc: &mut Acc) {
 fn inspect_with(node: Node<'_>, src: &[u8], acc: &mut Acc) {
     let t = text(node, src);
     if t.contains("pytest.raises") || t.contains("pytest.warns") || t.contains("assertRaises") {
+        // `pytest.raises(ValueError, match="...")` asserts a concrete error
+        // message, so it is a real behavioral check rather than error theater.
+        let pins_message = raises_pins_message(node, src);
         acc.assertions.push(Assertion {
-            kind: AssertionKind::Raises,
-            matcher: "pytest.raises".into(),
+            kind: if pins_message {
+                AssertionKind::General
+            } else {
+                AssertionKind::Raises
+            },
+            matcher: if pins_message {
+                "pytest.raises(match=)".into()
+            } else {
+                "pytest.raises".into()
+            },
             line: start_line(node),
             expected: None,
             expected_raw: None,
         });
     }
+}
+
+/// Does this `with` statement's `pytest.raises(...)`/`warns(...)` call pass a
+/// `match=` keyword? Keyword arguments carry their name as a field, so this
+/// looks at the call node rather than the whole statement text.
+fn raises_pins_message(node: Node<'_>, src: &[u8]) -> bool {
+    let mut stack = vec![node];
+    while let Some(n) = stack.pop() {
+        if n.kind() == "call" {
+            let ftext = n
+                .child_by_field_name("function")
+                .map(|f| text(f, src))
+                .unwrap_or("");
+            if ftext.contains("raises") || ftext.contains("warns") {
+                let Some(args) = n.child_by_field_name("arguments") else {
+                    return false;
+                };
+                for i in 0..args.named_child_count() {
+                    let Some(arg) = args.named_child(i as u32) else {
+                        continue;
+                    };
+                    if arg.kind() == "keyword_argument"
+                        && arg
+                            .child_by_field_name("name")
+                            .map(|name| text(name, src) == "match")
+                            .unwrap_or(false)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        for i in 0..n.named_child_count() {
+            if let Some(child) = n.named_child(i as u32) {
+                stack.push(child);
+            }
+        }
+    }
+    false
 }
 
 fn inspect_try(node: Node<'_>, src: &[u8], acc: &mut Acc) {

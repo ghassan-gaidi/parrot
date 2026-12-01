@@ -91,7 +91,7 @@ fn par001(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
         && t.assertions
             .iter()
             .all(|a| matches!(a.kind, AssertionKind::NoThrow | AssertionKind::Raises));
-    if t.assertions.is_empty() && has_calls {
+    if t.assertions.is_empty() && has_calls && !t.calls_assertion_helper() {
         out.push(finding(
             ctx,
             "PAR001",

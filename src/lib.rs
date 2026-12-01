@@ -213,7 +213,11 @@ pub fn run(options: Options) -> Result<Report> {
             let project = Project::detect(&repo.root, language);
             let scope_files: Vec<PathBuf> = test_files
                 .iter()
-                .filter(|p| Language::from_path(p) == Some(language))
+                .filter(|p| {
+                    Language::from_path(p)
+                        .map(|l| l.shares_runner(language))
+                        .unwrap_or(false)
+                })
                 .cloned()
                 .collect();
             let filter = if language == Language::Rust {
@@ -316,6 +320,7 @@ pub fn run(options: Options) -> Result<Report> {
         mutation,
         mutants_generated,
         dry_run: options.dry_run,
+        static_only: options.static_only,
         planned_mutants,
         summary: Summary {
             findings: findings.len(),

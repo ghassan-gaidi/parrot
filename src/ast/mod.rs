@@ -47,6 +47,19 @@ impl Language {
         }
     }
 
+    /// Do these languages share one test runner and therefore one test-file
+    /// scope? TypeScript, TSX and JavaScript are all run by the same
+    /// Vitest/Jest process, so a TS mutant must include changed `.tsx` tests.
+    pub fn shares_runner(self, other: Self) -> bool {
+        let js = |l: Language| {
+            matches!(
+                l,
+                Language::TypeScript | Language::Tsx | Language::JavaScript
+            )
+        };
+        self == other || (js(self) && js(other))
+    }
+
     pub fn grammar(self) -> tree_sitter::Language {
         match self {
             Language::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
@@ -278,6 +291,23 @@ impl TestFn {
         self.calls
             .iter()
             .any(|c| c.name == name || c.name == short || c.name.ends_with(&format!(".{short}")))
+    }
+
+    /// Calls a project-local assertion helper (`assert_output(...)`,
+    /// `assertSnapshot(...)`, `assert_valid()`)? These are assertions whose
+    /// body the static pass cannot see, so PAR001 must not report "no
+    /// assertion" when one is present.
+    pub fn calls_assertion_helper(&self) -> bool {
+        self.calls.iter().any(|c| {
+            let last = c.name.rsplit('.').next().unwrap_or(c.name.as_str());
+            if last.starts_with("assert_") {
+                return true;
+            }
+            last.strip_prefix("assert")
+                .and_then(|rest| rest.chars().next())
+                .map(|c| c.is_ascii_uppercase())
+                .unwrap_or(false)
+        })
     }
 
     pub fn mocks_named(&self, name: &str) -> bool {
@@ -612,6 +642,39 @@ mod tests {
         let a = norm(Language::Rust, "fn f(){ let x = a - b; }", "a - b");
         let b = norm(Language::Rust, "fn f(){ let x = b - a; }", "b - a");
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn assertion_helpers_are_recognized() {
+        let mut test = TestFn {
+            name: "t".into(),
+            start_line: 1,
+            end_line: 2,
+            assertions: vec![],
+            calls: vec![],
+            mocks: vec![],
+            catch_only: false,
+            snapshot_lines: vec![],
+        };
+        test.calls.push(Call {
+            name: "assert_output".into(),
+            line: 2,
+        });
+        assert!(test.calls_assertion_helper());
+        test.calls[0].name = "assertSameSnapshot".into();
+        assert!(test.calls_assertion_helper());
+        test.calls[0].name = "assertionHelperThatIsNotAnAssert".into();
+        assert!(!test.calls_assertion_helper());
+        test.calls[0].name = "compute".into();
+        assert!(!test.calls_assertion_helper());
+    }
+
+    #[test]
+    fn js_family_shares_a_runner() {
+        assert!(Language::TypeScript.shares_runner(Language::Tsx));
+        assert!(Language::Tsx.shares_runner(Language::JavaScript));
+        assert!(!Language::TypeScript.shares_runner(Language::Python));
+        assert!(Language::Rust.shares_runner(Language::Rust));
     }
 
     #[test]

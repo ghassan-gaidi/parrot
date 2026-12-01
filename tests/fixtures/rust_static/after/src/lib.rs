@@ -32,4 +32,19 @@ mod tests {
     fn clean() {
         assert_eq!(add(2, 2), 4);
     }
+
+    fn assert_sums_to(actual: i32, expected: i32) {
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn helper_assertion() {
+        assert_sums_to(add(1, 2), 3);
+    }
+
+    #[test]
+    #[should_panic(expected = "attempt to add with overflow")]
+    fn panic_with_message() {
+        let _ = add(i32::MAX, 1);
+    }
 }
