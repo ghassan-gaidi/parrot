@@ -375,6 +375,20 @@ fn normalize_inner(node: Node<'_>, src: &[u8]) -> String {
         _ => {}
     }
 
+    // String literals are values, not expressions: normalize them to their
+    // text. Otherwise every string becomes a `(string ...)` subtree whose
+    // shared node-kind token makes unrelated literals look like mirrors.
+    if matches!(
+        kind,
+        "string"
+            | "string_literal"
+            | "raw_string_literal"
+            | "interpreted_string_literal"
+            | "template_string"
+    ) {
+        return leaf(kind, text(node, src));
+    }
+
     if let Some(op_node) = node.child_by_field_name("operator") {
         let op = text(op_node, src).trim().to_string();
         let mut left = node
@@ -675,6 +689,23 @@ mod tests {
         assert!(Language::Tsx.shares_runner(Language::JavaScript));
         assert!(!Language::TypeScript.shares_runner(Language::Python));
         assert!(Language::Rust.shares_runner(Language::Rust));
+    }
+
+    #[test]
+    fn distinct_string_literals_do_not_mirror() {
+        let mocked = norm(Language::Python, "x = \"mocked\"", "\"mocked\"");
+        let negative = norm(Language::Python, "x = \"negative\"", "\"negative\"");
+        assert_eq!(mocked, "\"mocked\"");
+        assert!(!mirrors(&mocked, &negative));
+
+        let ts = norm(Language::TypeScript, "const x = \"mocked\";", "\"mocked\"");
+        assert_eq!(ts, "\"mocked\"");
+        let rust = norm(
+            Language::Rust,
+            "fn f(){ let x = \"mocked\"; }",
+            "\"mocked\"",
+        );
+        assert_eq!(rust, "\"mocked\"");
     }
 
     #[test]

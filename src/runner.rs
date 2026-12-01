@@ -332,6 +332,10 @@ fn detect_python(root: &Path) -> String {
 pub struct Scope {
     pub files: Vec<PathBuf>,
     pub filter: Option<String>,
+    /// Cargo integration-test target (`cargo test --test <target>`). Needed
+    /// because integration test names do not contain the file stem, so a name
+    /// filter would select zero tests.
+    pub target: Option<String>,
 }
 
 impl Scope {
@@ -448,7 +452,9 @@ impl Project {
             RunnerKind::Cargo => {
                 let mut cmd = Command::new("cargo");
                 cmd.arg("test");
-                if let Some(filter) = &scope.filter {
+                if let Some(target) = &scope.target {
+                    cmd.args(["--test", target]);
+                } else if let Some(filter) = &scope.filter {
                     cmd.arg(filter);
                 }
                 cmd.env("CARGO_TERM_COLOR", "never");
@@ -486,6 +492,17 @@ impl Project {
                     cmd.arg(f);
                 }
                 cmd.env("PYTHONDONTWRITEBYTECODE", "1");
+                // A src-layout package is normally found through an editable
+                // install, whose .pth points at the *original* checkout. In
+                // range mode that would import the wrong revision (and ignore
+                // every mutant). Put the tree under test first instead.
+                let mut path = vec![root.join("src"), root.to_path_buf()];
+                if let Some(existing) = std::env::var_os("PYTHONPATH") {
+                    path.extend(std::env::split_paths(&existing));
+                }
+                if let Ok(joined) = std::env::join_paths(path) {
+                    cmd.env("PYTHONPATH", joined);
+                }
                 cmd
             }
             RunnerKind::Unknown => Command::new("true"),
@@ -502,9 +519,10 @@ impl Project {
             RunnerKind::Cargo => format!(
                 "cargo test{}",
                 scope
-                    .filter
+                    .target
                     .as_ref()
-                    .map(|f| format!(" {f}"))
+                    .map(|t| format!(" --test {t}"))
+                    .or_else(|| scope.filter.as_ref().map(|f| format!(" {f}")))
                     .unwrap_or_default()
             ),
             RunnerKind::Vitest => format!("vitest run {}", files.join(" ")),
@@ -847,12 +865,7 @@ impl Runner {
         mutants: &[Mutant],
         scope: &Scope,
         sources: &HashMap<PathBuf, String>,
-        filter: Option<String>,
     ) -> Result<RunOutcome> {
-        let scope = Scope {
-            filter,
-            ..scope.clone()
-        };
         // Range mode must test the right-hand revision, not the working tree.
         // Materialize that revision once; gitignored dependency/build dirs are
         // hardlinked in from the user's tree so node_modules/target still work.
@@ -873,7 +886,7 @@ impl Runner {
             Some(_) => Project::detect(&base_root, self.project.language),
             None => self.project.clone(),
         };
-        let command = project.command_line(&scope);
+        let command = project.command_line(scope);
         if mutants.is_empty() {
             return Ok(RunOutcome {
                 runner: project.kind,
@@ -951,7 +964,7 @@ impl Runner {
         let baseline = self.baseline(
             &project,
             &base_root,
-            &scope,
+            scope,
             copies.first().and_then(|c| c.as_ref()),
         )?;
         if !baseline.ok {
@@ -985,14 +998,14 @@ impl Runner {
             self.run_isolated(
                 &project,
                 mutants,
-                &scope,
+                scope,
                 sources,
                 &mut copies,
                 timeout,
                 workers,
             )?
         } else {
-            self.run_in_place(&project, &base_root, mutants, &scope, sources, timeout)?
+            self.run_in_place(&project, &base_root, mutants, scope, sources, timeout)?
         };
 
         Ok(RunOutcome {
@@ -1271,6 +1284,7 @@ mod tests {
                 &Scope {
                     files: Vec::new(),
                     filter: None,
+                    target: None,
                 },
                 None,
             )

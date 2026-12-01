@@ -220,14 +220,15 @@ pub fn run(options: Options) -> Result<Report> {
                 })
                 .cloned()
                 .collect();
-            let filter = if language == Language::Rust {
-                rust_filter(&scope_files)
+            let (filter, target) = if language == Language::Rust {
+                rust_scope(&scope_files)
             } else {
-                None
+                (None, None)
             };
             let scope = Scope {
                 files: scope_files,
-                filter: filter.clone(),
+                filter,
+                target: target.clone(),
             };
             let group_sources: HashMap<PathBuf, String> = sources
                 .iter()
@@ -256,7 +257,6 @@ pub fn run(options: Options) -> Result<Report> {
                 &group,
                 &scope,
                 &group_sources,
-                filter,
             ) {
                 Ok(outcome) => {
                     if !outcome.baseline.ok {
@@ -346,6 +346,28 @@ fn default_jobs() -> usize {
         .clamp(1, 4)
 }
 
+/// Rust scoping: prefer a cargo integration-test target over a name filter.
+/// `cargo test <filter>` matches test function paths, not file stems, so
+/// `tests/foo.rs` would otherwise select zero tests.
+fn rust_scope(test_files: &[PathBuf]) -> (Option<String>, Option<String>) {
+    if test_files.len() == 1 {
+        let path = &test_files[0];
+        let in_tests_dir = path
+            .parent()
+            .and_then(|p| p.file_name())
+            .map(|n| n == "tests")
+            .unwrap_or(false);
+        if in_tests_dir {
+            if let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().to_string()) {
+                if !matches!(stem.as_str(), "mod" | "lib" | "main") {
+                    return (None, Some(stem));
+                }
+            }
+        }
+    }
+    (rust_filter(test_files), None)
+}
+
 fn rust_filter(test_files: &[PathBuf]) -> Option<String> {
     let mut stems: Vec<String> = test_files
         .iter()
@@ -416,6 +438,17 @@ fn find_snapshot_fixtures(root: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rust_integration_tests_scope_by_target() {
+        let (filter, target) = rust_scope(&[PathBuf::from("tests/seeded_partial.rs")]);
+        assert_eq!(filter, None);
+        assert_eq!(target.as_deref(), Some("seeded_partial"));
+
+        let (filter, target) = rust_scope(&[PathBuf::from("src/calc.rs")]);
+        assert_eq!(target, None);
+        assert_eq!(filter.as_deref(), Some("calc"));
+    }
 
     #[test]
     fn overlap_is_inclusive() {
