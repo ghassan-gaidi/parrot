@@ -133,6 +133,14 @@ pub fn run(options: Options) -> Result<Report> {
         })
         .collect();
 
+    // Test names present in the new revision across all changed files; a test
+    // missing from one file but present in another was moved, not removed.
+    let moved_tests: std::collections::HashSet<String> = analyses
+        .iter()
+        .flat_map(|a| a.parsed.extract_tests())
+        .map(|t| t.name)
+        .collect();
+
     let mut findings: Vec<Finding> = Vec::new();
     let mut suppressed_findings = 0usize;
     let base_rev = base_revision(&options.mode);
@@ -195,6 +203,7 @@ pub fn run(options: Options) -> Result<Report> {
                             &analysis.diff.path,
                             &old_tests,
                             &new_tests,
+                            &moved_tests,
                             &source_lines,
                         ) {
                             match config.rule(&finding.rule) {
@@ -227,9 +236,13 @@ pub fn run(options: Options) -> Result<Report> {
                     continue;
                 };
                 let old_tests = old_parsed.extract_tests();
-                for mut finding in
-                    rules::par009_deleted_or_weakened(&diff.path, &old_tests, &[], &[])
-                {
+                for mut finding in rules::par009_deleted_or_weakened(
+                    &diff.path,
+                    &old_tests,
+                    &[],
+                    &moved_tests,
+                    &[],
+                ) {
                     match config.rule(&finding.rule) {
                         Some(RuleSetting::Off) => continue,
                         Some(RuleSetting::Warning) => finding.severity = Severity::Warning,

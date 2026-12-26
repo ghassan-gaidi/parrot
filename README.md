@@ -173,7 +173,10 @@ and [mutation testing](docs/MUTATION.md).
 
 The static engine parses and lowers about 400 changed files in **~100 ms**; a
 full diff-scoped static run takes **~180 ms**, and a six-mutant Rust run about
-**1 second**. See [BENCHMARKS.md](BENCHMARKS.md).
+**1 second**. On 60 merged PRs across TypeScript, Python, and Rust, the static
+audit took a median of **169 ms** per PR and had a **7.7%** false-positive rate
+after triage (24 true positives, 2 false positives out of 26 findings). See
+[BENCHMARKS.md](BENCHMARKS.md) and [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ## Works with your stack
 
@@ -243,6 +246,7 @@ Accept one finding with a comment on the line or the line above it:
 | [docs/CASE_STUDY.md](docs/CASE_STUDY.md) | Real-world audit of `sharkdp/fd` PR #2100, including a false-positive triage. |
 | [docs/CASE_STUDY_2.md](docs/CASE_STUDY_2.md) | Starlette and Zustand PR audits, the tool defects they exposed, and the fixes with before/after evidence. |
 | [docs/SEEDED_STUDY.md](docs/SEEDED_STUDY.md) | Measured precision and recall on a labelled seeded corpus in three unseen repositories. |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | Real-world evaluation on 60 merged PRs: triaged false-positive rate, time-to-first-result, survivor accuracy. |
 | [BENCHMARKS.md](BENCHMARKS.md) | Measured results and reference corpora. |
 
 ## Development

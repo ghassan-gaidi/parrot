@@ -306,7 +306,7 @@ impl TestFn {
     pub fn calls_assertion_helper(&self, extra: &[String]) -> bool {
         self.calls.iter().any(|c| {
             let last = c.name.rsplit('.').next().unwrap_or(c.name.as_str());
-            if last.starts_with("assert_") {
+            if last.starts_with("assert_") || last == "assert" {
                 return true;
             }
             let builtin = last

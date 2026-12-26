@@ -15,29 +15,36 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
         let Some(child) = node.named_child(i as u32) else {
             continue;
         };
-        let (func, decorators) = if child.kind() == "decorated_definition" {
-            let func = (0..child.named_child_count())
-                .filter_map(|j| child.named_child(j as u32))
-                .find(|n| n.kind() == "function_definition");
-            let decorators: Vec<(usize, String)> = (0..child.named_child_count())
-                .filter_map(|j| child.named_child(j as u32))
-                .filter(|n| n.kind() == "decorator")
-                .map(|n| (start_line(n), text(n, src).trim().to_string()))
-                .collect();
-            (func, decorators)
+        let mut func_node = None;
+        let mut decorators: Vec<(usize, String)> = Vec::new();
+        if child.kind() == "decorated_definition" {
+            for j in 0..child.named_child_count() {
+                let Some(n) = child.named_child(j as u32) else {
+                    continue;
+                };
+                if n.kind() == "function_definition" {
+                    func_node = Some(n);
+                } else if n.kind() == "decorator" {
+                    decorators.push((start_line(n), text(n, src).trim().to_string()));
+                }
+            }
         } else if child.kind() == "function_definition" {
-            (Some(child), Vec::new())
-        } else {
-            (None, Vec::new())
-        };
-        if let Some(func) = func {
+            func_node = Some(child);
+        }
+        let mut pushed_test = false;
+        if let Some(func) = func_node {
             if let Some((name, is_test)) = function_identity(func, src) {
                 if is_test {
                     out.push(build_test(func, name, src, &decorators));
+                    pushed_test = true;
                 }
             }
         }
-        collect_tests(child, src, out);
+        // A decorated test previously got visited again through its inner
+        // function_definition, which duplicated every finding on it.
+        if !pushed_test {
+            collect_tests(child, src, out);
+        }
     }
 }
 
@@ -691,6 +698,30 @@ def test_clean():
         assert!(by("test_clean").tautology_lines.is_empty());
         assert!(by("test_clean").swallowed_assertion_lines.is_empty());
         assert!(by("test_clean").skip_directives.is_empty());
+    }
+
+    #[test]
+    fn decorated_test_is_extracted_once() {
+        let src = r#"
+import pytest
+
+@pytest.mark.parametrize("x", (1, 2))
+def test_parameterized(x):
+    assert double(x) == x * 2
+
+class TestThing:
+    @pytest.mark.parametrize("x", (1, 2))
+    def test_method(self, x):
+        assert double(x) == x * 2
+"#;
+        let parsed = ParsedFile::parse(src, Language::Python).unwrap();
+        let tests = parsed.extract_tests();
+        let names: Vec<_> = tests.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["test_parameterized", "TestThing::test_method"],
+            "{names:?}"
+        );
     }
 
     #[test]

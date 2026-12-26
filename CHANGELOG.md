@@ -4,10 +4,35 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-26
+
+### Added
+
+- Real-world evaluation harness `scripts/evaluate_prs.py`, raw results and
+  per-finding triage in `studies/real_pr_eval/`, and `docs/EVALUATION.md`:
+  60 merged PRs (20 TypeScript/JavaScript, 20 Python, 20 Rust), 26 findings,
+  24 true positives and 2 false positives (7.7% false-positive rate), median
+  static run 169 ms.
+- Matcher support for AVA (`t.is`, `t.deepEqual`, `t.true`, `t.throwsAsync`,
+  `t.snapshot`, ...), chai `eq`/`deep.eq`, jest-dom matchers
+  (`toBeInTheDocument`, `toBeVisible`, ...), and Jest/Vitest mock matchers
+  (`toHaveBeenCalledOnce`, `toHaveBeenCalledBefore`, `toHaveNthCalledWith`,
+  `toHaveReturned*`, ...).
 
 ### Fixed
 
+- TypeScript/JavaScript no longer treats a `try/catch` inside a callback
+  argument (for example an IIFE that computes an expected value) as a
+  catch-only assertion. Only a `try` in the test body sets catch-only.
+- Python no longer extracts a decorated test twice with a wrong duplicate
+  name.
+- Rust only treats `#[test]`, `#[tokio::test]`, `#[rstest]`, `#[quickcheck]`,
+  and `#[proptest]` as test markers, not test-only `#[cfg(test)]` functions.
+  Calls to same-file assertion helpers (including transitive helpers and a
+  plain `assert(...)` helper) now count as assertions.
+- PAR009 skips dynamically named tests, treats renamed tests (similar name, or
+  same position with a shared keyword, including folding into an existing test
+  name) and tests moved to another changed test file as moves, not removals.
 - Corrected the declared minimum Rust version to 1.90. The dependency tree
   (tree-sitter 0.27) requires 1.90, so the CI minimum-version job failed on 1.85.
 - Made an integration test independent of CRLF line endings so it passes on

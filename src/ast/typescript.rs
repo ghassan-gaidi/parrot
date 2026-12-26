@@ -129,6 +129,10 @@ struct Acc {
 }
 
 fn collect(node: Node<'_>, src: &[u8], acc: &mut Acc) {
+    collect_inner(node, src, acc, 0);
+}
+
+fn collect_inner(node: Node<'_>, src: &[u8], acc: &mut Acc, fn_depth: usize) {
     let kind = node.kind();
     if kind == "call_expression" {
         inspect_call(node, src, acc);
@@ -136,7 +140,10 @@ fn collect(node: Node<'_>, src: &[u8], acc: &mut Acc) {
     if kind == "member_expression" {
         inspect_member_assertion(node, src, acc);
     }
-    if kind == "try_statement" {
+    // Only a try/catch in the test body itself is a catch-only test; a
+    // try/catch inside a callback argument (for example an IIFE that computes
+    // an expected value) does not assert anything.
+    if kind == "try_statement" && fn_depth == 0 {
         inspect_try(node, src, acc);
     }
     for i in 0..node.named_child_count() {
@@ -150,7 +157,14 @@ fn collect(node: Node<'_>, src: &[u8], acc: &mut Acc) {
             {
                 continue;
             }
-            collect(child, src, acc);
+            let nested = matches!(
+                child.kind(),
+                "arrow_function"
+                    | "method_definition"
+                    | "function_declaration"
+                    | "function_expression"
+            );
+            collect_inner(child, src, acc, fn_depth + usize::from(nested));
         }
     }
 }
@@ -183,6 +197,13 @@ fn inspect_try(node: Node<'_>, src: &[u8], acc: &mut Acc) {
     }
     if has_catch && body_has_call && !catch_asserts {
         acc.catch_only = true;
+        acc.assertions.push(Assertion {
+            kind: AssertionKind::NoThrow,
+            matcher: "catch-only".into(),
+            line: start_line(node),
+            expected: None,
+            expected_raw: None,
+        });
     }
     // An assertion inside `try` whose `catch` neither rethrows nor asserts is
     // swallowed: a failing expect() never fails the test.
@@ -193,13 +214,6 @@ fn inspect_try(node: Node<'_>, src: &[u8], acc: &mut Acc) {
             }
         }
     }
-    acc.assertions.push(Assertion {
-        kind: AssertionKind::NoThrow,
-        matcher: "catch-only".into(),
-        line: start_line(node),
-        expected: None,
-        expected_raw: None,
-    });
 }
 
 fn inspect_member_assertion(node: Node<'_>, src: &[u8], acc: &mut Acc) {
@@ -348,11 +362,27 @@ fn classify_call<'a>(
     let negated = ftext.contains(".not.") || ftext.contains(".not(");
     let chai = ftext.starts_with("expect(");
     let node_assert = ftext.starts_with("assert.") || ftext == "assert";
+    // AVA's execution context `t` exposes assertion methods: t.is, t.true,
+    // t.deepEqual, t.throwsAsync, ...
+    let ava = ftext.starts_with("t.");
     let args = call.child_by_field_name("arguments");
 
     let arg = |idx: usize| -> Option<Node<'a>> { args.and_then(|a| a.named_child(idx as u32)) };
 
     let kind = match last.as_str() {
+        "is" | "deepEqual" | "not" | "notDeepEqual" if ava => AssertionKind::Equality,
+        "true" | "false" if ava => AssertionKind::General,
+        "truthy" | "falsy" if ava => AssertionKind::Truthy,
+        "regex" | "notRegex" | "like" if ava => AssertionKind::General,
+        "throws" | "throwsAsync" if ava => {
+            if arg(1).is_some() {
+                AssertionKind::General
+            } else {
+                AssertionKind::Raises
+            }
+        }
+        "notThrows" | "notThrowsAsync" if ava => AssertionKind::NoThrow,
+        "snapshot" if ava => AssertionKind::Snapshot,
         "toBeTruthy" | "toBeFalsy" | "toBeNaN" => AssertionKind::Truthy,
         "toBeDefined" | "toBeUndefined" | "toBeInstanceOf" | "toBeTypeOf" => AssertionKind::Defined,
         "toBeNull" => AssertionKind::NoneCheck,
@@ -387,21 +417,48 @@ fn classify_call<'a>(
         "toContain"
         | "toContainEqual"
         | "toMatch"
+        | "toMatchObject"
         | "toHaveProperty"
         | "toHaveBeenCalled"
         | "toHaveBeenCalledTimes"
+        | "toHaveBeenCalledOnce"
         | "toHaveBeenCalledWith"
+        | "toHaveBeenCalledBefore"
         | "toHaveReturnedWith"
+        | "toHaveReturned"
+        | "toHaveReturnedTimes"
         | "toHaveBeenLastCalledWith"
+        | "toHaveBeenNthCalledWith"
         | "toSatisfy"
         | "toPass"
-        | "toHavePropertyOf" => AssertionKind::General,
+        | "toHavePropertyOf"
+        // jest-dom / testing-library matchers
+        | "toBeInTheDocument"
+        | "toBeVisible"
+        | "toBeDisabled"
+        | "toBeEnabled"
+        | "toBeChecked"
+        | "toBeRequired"
+        | "toBeValid"
+        | "toBeInvalid"
+        | "toBeEmptyDOMElement"
+        | "toHaveTextContent"
+        | "toHaveValue"
+        | "toHaveAttribute"
+        | "toHaveClass"
+        | "toHaveFocus"
+        | "toHaveStyle"
+        | "toHaveAccessibleName"
+        | "toHaveDisplayValue"
+        | "toContainElement"
+        | "toHaveDescription"
+        | "toHaveErrorMessage" => AssertionKind::General,
         "isOk" | "isNotOk" | "isErr" => AssertionKind::IsOk,
         "isDefined" | "isUndefined" | "isTruthy" | "isFalsy" | "isNull" | "isNotNull"
         | "isTrue" | "isFalse" => AssertionKind::Truthy,
         "true" | "false" | "ok" | "exist" | "empty" => AssertionKind::Truthy,
         "null" | "undefined" => AssertionKind::NoneCheck,
-        "equal" | "eql" | "equals" if chai || node_assert => AssertionKind::Equality,
+        "eq" | "equal" | "eql" | "equals" if chai || node_assert => AssertionKind::Equality,
         "deepEqual" | "deepStrictEqual" | "strictEqual" | "notStrictEqual" if node_assert => {
             AssertionKind::Equality
         }
@@ -417,8 +474,9 @@ fn classify_call<'a>(
     };
 
     let expected = match kind {
-        // assert.equal(actual, expected) puts the oracle second; jest/chai put it first.
-        AssertionKind::Equality if node_assert => arg(1).or_else(|| arg(0)),
+        // assert.equal(actual, expected) and AVA's t.is(actual, expected) put
+        // the oracle second; jest/chai put it first.
+        AssertionKind::Equality if node_assert || ava => arg(1).or_else(|| arg(0)),
         AssertionKind::Equality => arg(0).or_else(|| arg(1)),
         _ => None,
     };
@@ -656,6 +714,77 @@ mod tests {
     use super::*;
 
     #[test]
+    fn chai_jest_dom_and_mock_matchers_are_classified() {
+        let src = r#"
+import { expect, it, vi } from 'vitest';
+
+it('chai deep eq', async () => {
+  expect(body).to.deep.eq(message);
+});
+
+it('jest dom and mock', () => {
+  const handleAbort = vi.fn();
+  render(<Counter />);
+  expect(screen.getByText('count: 2')).toBeInTheDocument();
+  expect(handleAbort).toHaveBeenCalledOnce();
+  expect(console.error).toHaveBeenNthCalledWith(1, 'x');
+  expect(safeParse().error.issues).toMatchObject([{ code: 'custom' }]);
+});
+"#;
+        let parsed = ParsedFile::parse(src, Language::Tsx).unwrap();
+        let tests = parsed.extract_tests();
+        for t in &tests {
+            assert!(!t.assertions.is_empty(), "no assertions for {}", t.name);
+            assert!(t.has_strong_assertion(), "weak only: {:?}", t.assertions);
+        }
+        let deep = tests.iter().find(|t| t.name == "chai deep eq").unwrap();
+        let eq = deep.assertions.iter().find(|a| a.matcher == "eq").unwrap();
+        assert_eq!(eq.kind, AssertionKind::Equality);
+    }
+
+    #[test]
+    fn ava_assertions_are_classified() {
+        let src = r#"
+import test from 'ava';
+
+test('ava helper', async t => {
+  await withPerformance({
+    async test() {
+      t.is(await work(), 42);
+    },
+  });
+  t.true(didRun);
+  t.throwsAsync(() => boom());
+});
+"#;
+        let parsed = ParsedFile::parse(src, Language::TypeScript).unwrap();
+        let tests = parsed.extract_tests();
+        assert_eq!(tests.len(), 1);
+        let t = &tests[0];
+        let is = t
+            .assertions
+            .iter()
+            .find(|a| a.matcher == "is")
+            .expect("t.is assertion");
+        assert_eq!(is.kind, AssertionKind::Equality);
+        assert_eq!(is.expected.as_deref(), Some("42"));
+        let true_assert = t
+            .assertions
+            .iter()
+            .find(|a| a.matcher == "true")
+            .expect("t.true assertion");
+        assert_eq!(true_assert.kind, AssertionKind::General);
+        assert!(t.has_strong_assertion());
+        let throws = t
+            .assertions
+            .iter()
+            .find(|a| a.matcher == "throwsAsync")
+            .expect("t.throwsAsync assertion");
+        assert_eq!(throws.kind, AssertionKind::Raises);
+        assert!(!t.calls_assertion_helper(&[]));
+    }
+
+    #[test]
     fn arrow_implicit_return_is_lowered() {
         let src = "const subtotal = (price: number, qty: number) => price * qty;\n";
         let parsed = ParsedFile::parse(src, Language::TypeScript).unwrap();
@@ -666,5 +795,71 @@ mod tests {
             .expect("subtotal");
         assert_eq!(f.returns, vec!["(* price qty)"]);
         assert_eq!(f.raw_returns, vec!["price*qty"]);
+    }
+}
+
+#[cfg(test)]
+mod try_catch_argument_tests {
+    use super::*;
+
+    #[test]
+    fn try_catch_inside_expect_argument_is_not_an_assertion() {
+        let old = r#"
+it('does not throw for unsupported payload', async () => {
+  const setState = vi.spyOn(api, 'setState')
+  expect(() => {
+    connectionSubscriber({ type: 'ACTION', payload: 'this.increment()' })
+  }).not.toThrow()
+  expect(console.error).toHaveBeenLastCalledWith(
+    '[zustand devtools middleware] Could not parse the received json',
+    (() => {
+      try {
+        JSON.parse('this.increment()')
+      } catch (e) {
+        return e
+      }
+    })(),
+  )
+  expect(() => {
+    connectionSubscriber({ type: 'ACTION', payload: { name: 'increment', args: [] } })
+  }).not.toThrow()
+  expect(console.error).toHaveBeenLastCalledWith('[zustand devtools middleware] Unsupported action format')
+  expect(api.getState()).toBe(initialState)
+  expect(setState).not.toBeCalled()
+  expect((api as any).dispatch).not.toBeCalled()
+})
+"#;
+        let new = r#"
+it('does not throw for unsupported payload', async () => {
+  const setState = vi.spyOn(api, 'setState')
+  expect(() => {
+    connectionSubscriber({ type: 'ACTION', payload: 'this.increment()' })
+  }).not.toThrow()
+  expect(console.error).toHaveBeenLastCalledWith(
+    expect.stringContaining('[zustand devtools middleware] Malformed JSON.'),
+  )
+  expect(() => {
+    connectionSubscriber({ type: 'ACTION', payload: { name: 'increment', args: [] } })
+  }).not.toThrow()
+  expect(console.error).toHaveBeenLastCalledWith(
+    '[zustand devtools middleware] The action dropdown is not supported'
+  )
+  expect(api.getState()).toBe(initialState)
+  expect(setState).not.toBeCalled()
+  expect((api as any).dispatch).not.toBeCalled()
+})
+"#;
+        for (label, src) in [("old", old), ("new", new)] {
+            let parsed = ParsedFile::parse(src, Language::TypeScript).unwrap();
+            let tests = parsed.extract_tests();
+            let t = &tests[0];
+            assert_eq!(t.assertions.len(), 5, "{label}: {:?}", t.assertions);
+            assert!(!t.catch_only, "{label}");
+            assert!(
+                t.assertions.iter().all(|a| a.matcher != "catch-only"),
+                "{label}: {:?}",
+                t.assertions
+            );
+        }
     }
 }

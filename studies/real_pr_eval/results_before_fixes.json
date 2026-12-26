@@ -1,0 +1,2346 @@
+[
+  {
+    "language": "typescript",
+    "repo": "sindresorhus/ky",
+    "number": 874,
+    "title": "Improve `Retry-After` handling",
+    "merged_at": "2026-07-06T22:20:39Z",
+    "base": "6edddd986f2f6a9c7d91e851d9b9a48df439d328",
+    "head": "6aa73789decd93e3bb418ab91b52a586f350548e",
+    "test_files": [
+      "test/main.ts",
+      "test/retry.ts"
+    ],
+    "source_files": [
+      "source/core/Ky.ts",
+      "source/core/retry-timing.ts",
+      "source/errors/HTTPError.ts",
+      "source/types/hooks.ts",
+      "source/types/options.ts",
+      "source/types/retry.ts"
+    ],
+    "files_changed": 9,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 701,
+    "duration_ms": 668,
+    "files_scanned": 8,
+    "findings": [
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 1,
+        "test": "<anonymous at 1529:26>",
+        "message": "test '<anonymous at 1529:26>' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 814,
+        "test": "timeout option is cancelled when the promise is resolved",
+        "message": "test 'timeout option is cancelled when the promise is resolved' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "try {"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 855,
+        "test": "timeout option is cancelled when a shortcut body read is resolved",
+        "message": "test 'timeout option is cancelled when a shortcut body read is resolved' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "try {"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 894,
+        "test": "timeout bounds a never-ending successful response body",
+        "message": "test 'timeout bounds a never-ending successful response body' only asserts existence/truthiness (true, true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(didStartBodyRead);"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 923,
+        "test": "totalTimeout bounds a never-ending successful response body",
+        "message": "test 'totalTimeout bounds a never-ending successful response body' only asserts existence/truthiness (true, true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(didStartBodyRead);"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 964,
+        "test": "beforeError hook receives totalTimeout exhausted before a shortcut body read starts",
+        "message": "test 'beforeError hook receives totalTimeout exhausted before a shortcut body read starts' only asserts existence/truthiness (false, true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.false(didReadBody);"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 991,
+        "test": "timeout aborts a never-ending successful response body read",
+        "message": "test 'timeout aborts a never-ending successful response body read' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(didAbort);"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/main.ts",
+        "line": 994,
+        "test": "timeout does not retry a never-ending successful response body read",
+        "message": "test 'timeout does not retry a never-ending successful response body read' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('timeout does not retry a never-ending successful response body read', async t => {"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 1052,
+        "test": "beforeError hook receives successful response body TimeoutError",
+        "message": "test 'beforeError hook receives successful response body TimeoutError' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(hookError instanceof TimeoutError);"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 1083,
+        "test": "totalTimeout bounds hanging parseJson on successful response shortcut",
+        "message": "test 'totalTimeout bounds hanging parseJson on successful response shortcut' only asserts existence/truthiness (true, true, true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(parseJsonCalled);"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 1106,
+        "test": "totalTimeout bounds hanging schema validation on successful response shortcut",
+        "message": "test 'totalTimeout bounds hanging schema validation on successful response shortcut' only asserts existence/truthiness (true, true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(schemaValidationCalled);"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/main.ts",
+        "line": 1110,
+        "test": "timeout false does not apply a successful response body timeout",
+        "message": "test 'timeout false does not apply a successful response body timeout' only checks that something throws/does not throw, never the resulting state",
+        "suggestion": "assert the error type/message and the state left behind",
+        "snippet": "test.serial('timeout false does not apply a successful response body timeout', async t => {"
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 1,
+        "test": "RateLimit-Reset is treated the same as Retry-After",
+        "message": "test 'RateLimit-Reset is treated the same as Retry-After' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 1,
+        "test": "Retry-After timestamp delay is bounded by totalTimeout budget",
+        "message": "test 'Retry-After timestamp delay is bounded by totalTimeout budget' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 1,
+        "test": "respect 413 Retry-After with timestamp",
+        "message": "test 'respect 413 Retry-After with timestamp' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/retry.ts",
+        "line": 526,
+        "test": "RateLimit-Reset delay seconds are respected like Retry-After",
+        "message": "test 'RateLimit-Reset delay seconds are respected like Retry-After' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('RateLimit-Reset delay seconds are respected like Retry-After', async t => {"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 709,
+        "test": "respect 413 Retry-After with HTTP date",
+        "message": "test 'respect 413 Retry-After with HTTP date' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(timeElapsedInMs >= retryAfterOn413 * 1000);"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/retry.ts",
+        "line": 751,
+        "test": "custom `afterStatusCodes` does not retry statuses missing from `statusCodes`",
+        "message": "test 'custom `afterStatusCodes` does not retry statuses missing from `statusCodes`' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('custom `afterStatusCodes` does not retry statuses missing from `statusCodes`', async t => {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/retry.ts",
+        "line": 1770,
+        "test": "shouldRetry: custom business logic with HTTPError",
+        "message": "test 'shouldRetry: custom business logic with HTTPError' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('shouldRetry: custom business logic with HTTPError', async t => {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/retry.ts",
+        "line": 1951,
+        "test": "shouldRetry: works with synchronous function",
+        "message": "test 'shouldRetry: works with synchronous function' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('shouldRetry: works with synchronous function', async t => {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/retry.ts",
+        "line": 2090,
+        "test": "shouldRetry: handles Promise return value correctly",
+        "message": "test 'shouldRetry: handles Promise return value correctly' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('shouldRetry: handles Promise return value correctly', async t => {"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 2235,
+        "test": "totalTimeout bounds hanging HTTPError body reads when timeout is disabled",
+        "message": "test 'totalTimeout bounds hanging HTTPError body reads when timeout is disabled' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(hookError instanceof TimeoutError);"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/retry.ts",
+        "line": 2238,
+        "test": "totalTimeout bounds hanging HTTPError body reads when timeout is larger",
+        "message": "test 'totalTimeout bounds hanging HTTPError body reads when timeout is larger' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('totalTimeout bounds hanging HTTPError body reads when timeout is larger', async t => {"
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 2238,
+        "test": "totalTimeout bounds hanging HTTPError body reads when timeout is larger",
+        "message": "test 'totalTimeout bounds hanging HTTPError body reads when timeout is larger' has fewer assertions than before (1 -> 0)",
+        "suggestion": "keep the removed assertion, or add an equally strong replacement",
+        "snippet": "test('totalTimeout bounds hanging HTTPError body reads when timeout is larger', async t => {"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 2301,
+        "test": "totalTimeout is rechecked after per-attempt HTTPError body timeout",
+        "message": "test 'totalTimeout is rechecked after per-attempt HTTPError body timeout' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "try {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/retry.ts",
+        "line": 2321,
+        "test": "totalTimeout bounds hanging HTTPError parseJson when timeout is disabled",
+        "message": "test 'totalTimeout bounds hanging HTTPError parseJson when timeout is disabled' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('totalTimeout bounds hanging HTTPError parseJson when timeout is disabled', async t => {"
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 2321,
+        "test": "totalTimeout bounds hanging HTTPError parseJson when timeout is disabled",
+        "message": "test 'totalTimeout bounds hanging HTTPError parseJson when timeout is disabled' has fewer assertions than before (1 -> 0)",
+        "suggestion": "keep the removed assertion, or add an equally strong replacement",
+        "snippet": "test('totalTimeout bounds hanging HTTPError parseJson when timeout is disabled', async t => {"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 2466,
+        "test": "totalTimeout caps total time while timeout caps each attempt",
+        "message": "test 'totalTimeout caps total time while timeout caps each attempt' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(requestCount >= 2 && requestCount < 10, `Expected totalTimeout to allow retries but cap below the retry limit, got ${requestCount}`);"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/retry.ts",
+        "line": 2494,
+        "test": "totalTimeout can be overridden via extend()",
+        "message": "test 'totalTimeout can be overridden via extend()' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('totalTimeout can be overridden via extend()', async t => {"
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 2554,
+        "test": "totalTimeout with retryOnTimeout: true caps total time across retries",
+        "message": "test 'totalTimeout with retryOnTimeout: true caps total time across retries' has fewer assertions than before (2 -> 1)",
+        "suggestion": "keep the removed assertion, or add an equally strong replacement",
+        "snippet": "test('totalTimeout with retryOnTimeout: true caps total time across retries', async t => {"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/retry.ts",
+        "line": 2580,
+        "test": "totalTimeout with retryOnTimeout: true caps total time across retries",
+        "message": "test 'totalTimeout with retryOnTimeout: true caps total time across retries' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(requestCount >= 2 && requestCount < 30, `Expected retryOnTimeout to retry but totalTimeout to cap below the retry limit, got ${requestCount}`);"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "sindresorhus/ky",
+    "number": 757,
+    "title": "Fix `dispatcher` option being ignored",
+    "merged_at": "2025-10-13T03:58:18Z",
+    "base": "0f2f00a55592ccfe08c9a82a4d2db2a511f78e9b",
+    "head": "b24de3c6b93b5a8fdf24b1d6c1cf2f8d4e2c39c9",
+    "test_files": [
+      "test/fetch.ts"
+    ],
+    "source_files": [
+      "source/core/constants.ts",
+      "source/types/request.ts"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 161,
+    "duration_ms": 149,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/fetch.ts",
+        "line": 118,
+        "test": "fetch-only options like dispatcher are passed to fetch",
+        "message": "test 'fetch-only options like dispatcher are passed to fetch' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('fetch-only options like dispatcher are passed to fetch', async t => {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/fetch.ts",
+        "line": 131,
+        "test": "priority option is passed to fetch",
+        "message": "test 'priority option is passed to fetch' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('priority option is passed to fetch', async t => {"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "sindresorhus/ky",
+    "number": 883,
+    "title": "Preserve caller stack for schema validation errors",
+    "merged_at": "2026-09-05T23:23:00Z",
+    "base": "d27ad21266d162ee218d4ea69dce192b84b6f967",
+    "head": "045fdd745bf8ce5111fa48309057da5cab2876cc",
+    "test_files": [
+      "test/hooks.ts",
+      "test/main.ts"
+    ],
+    "source_files": [
+      "source/core/Ky.ts"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 382,
+    "duration_ms": 360,
+    "files_scanned": 3,
+    "findings": [
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/hooks.ts",
+        "line": 849,
+        "test": "totalTimeout cancels a hook response produced after the timer wins",
+        "message": "test 'totalTimeout cancels a hook response produced after the timer wins' only asserts existence/truthiness (true), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.true(didCancelBody);"
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 1,
+        "test": "<anonymous at 1876:26>",
+        "message": "test '<anonymous at 1876:26>' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/main.ts",
+        "line": 462,
+        "test": ".json(schema) keeps the caller in the error stack with and without totalTimeout",
+        "message": "test '.json(schema) keeps the caller in the error stack with and without totalTimeout' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('.json(schema) keeps the caller in the error stack with and without totalTimeout', async t => {"
+      },
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "test/main.ts",
+        "line": 511,
+        "test": ".json(schema) preserves async validator errors without aborting the request",
+        "message": "test '.json(schema) preserves async validator errors without aborting the request' only asserts existence/truthiness (false), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "t.false(requestSignal?.aborted);"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "sindresorhus/ky",
+    "number": 881,
+    "title": "Fix progress callbacks for empty request and response bodies",
+    "merged_at": "2026-08-28T03:13:25Z",
+    "base": "0bda554d448c1b57c17a5c18114432c02465d467",
+    "head": "db318a71b0ba7ff2c52896ac46682f7914c9a82b",
+    "test_files": [
+      "test/browser.ts",
+      "test/stream.ts"
+    ],
+    "source_files": [
+      "source/types/options.ts",
+      "source/utils/body.ts"
+    ],
+    "files_changed": 5,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 240,
+    "duration_ms": 229,
+    "files_scanned": 4,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/stream.ts",
+        "line": 7,
+        "test": "empty request body completes upload progress",
+        "message": "test 'empty request body completes upload progress' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('empty request body completes upload progress', async t => {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/stream.ts",
+        "line": 543,
+        "test": "empty response body completes download progress",
+        "message": "test 'empty response body completes download progress' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test('empty response body completes download progress', async t => {"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "pmndrs/zustand",
+    "number": 3632,
+    "title": "[v6] drop old React",
+    "merged_at": "2026-12-24T12:31:40Z",
+    "base": "e05c8e881f6a9f4f862a41b547d3a23b65302d30",
+    "head": "79707e41bdf0580c195aa81a41bfadc6dd1d0e2f",
+    "test_files": [
+      "tests/basic.test.tsx",
+      "tests/devtools.test.tsx",
+      "tests/ssr.test.tsx"
+    ],
+    "source_files": [],
+    "files_changed": 6,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 344,
+    "duration_ms": 325,
+    "files_scanned": 3,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/basic.test.tsx",
+        "line": 165,
+        "test": "can batch updates",
+        "message": "test 'can batch updates' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "it('can batch updates', () => {"
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/ssr.test.tsx",
+        "line": 1,
+        "test": "ssr behavior with react 18+ > should not have hydration errors",
+        "message": "test 'ssr behavior with react 18+ > should not have hydration errors' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "pmndrs/zustand",
+    "number": 3630,
+    "title": "[v6] drop rollup",
+    "merged_at": "2026-12-23T15:25:42Z",
+    "base": "9fe71bb061f78c67d6aecc6c1eab9440025a24cf",
+    "head": "71b3054796a8e767abcdf22b5a400d7b6719899a",
+    "test_files": [
+      "tests/persistAsync.test.tsx",
+      "tests/persistSync.test.tsx"
+    ],
+    "source_files": [
+      "eslint.config.mjs",
+      "rollup.config.mjs",
+      "src/index.ts",
+      "src/middleware.ts",
+      "src/middleware/combine.ts",
+      "src/middleware/devtools.ts",
+      "src/middleware/immer.ts",
+      "src/middleware/persist.ts",
+      "src/middleware/redux.ts",
+      "src/middleware/ssrSafe.ts",
+      "src/middleware/subscribeWithSelector.ts",
+      "src/react.ts",
+      "src/react/shallow.ts",
+      "src/shallow.ts",
+      "src/traditional.ts"
+    ],
+    "files_changed": 24,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 847,
+    "duration_ms": 830,
+    "files_scanned": 16,
+    "findings": []
+  },
+  {
+    "language": "typescript",
+    "repo": "pmndrs/zustand",
+    "number": 3615,
+    "title": "fix(persist): invalidate hydration when storage target changes",
+    "merged_at": "2026-12-22T03:15:15Z",
+    "base": "e76346b36c1e29e4de747996748fda3b22cda6d9",
+    "head": "f85bc20fa5a81ea16b74a6b5e30cdb7c65b6725f",
+    "test_files": [
+      "tests/persistAsync.test.tsx"
+    ],
+    "source_files": [
+      "src/middleware/persist.ts"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 168,
+    "duration_ms": 156,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "typescript",
+    "repo": "pmndrs/zustand",
+    "number": 3595,
+    "title": "fix(middleware): devtools action dispatching",
+    "merged_at": "2026-11-06T12:52:37Z",
+    "base": "e33b194cb216f400bd5a54f8e428103d449b1c64",
+    "head": "843358369b42510514f4e21fc057cbe9a5293c7c",
+    "test_files": [
+      "tests/devtools.test.tsx"
+    ],
+    "source_files": [
+      "src/middleware/devtools.ts"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 311,
+    "duration_ms": 295,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/devtools.test.tsx",
+        "line": 535,
+        "test": "when it receives a message of type... > ACTION... > does not throw for unsupported payload",
+        "message": "test 'when it receives a message of type... > ACTION... > does not throw for unsupported payload' has fewer assertions than before (6 -> 5)",
+        "suggestion": "keep the removed assertion, or add an equally strong replacement",
+        "snippet": "it('does not throw for unsupported payload', async () => {"
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/devtools.test.tsx",
+        "line": 1595,
+        "test": "when create devtools was called multiple times with `name` option undefined > when it receives a message of type... > ACTION... > does not throw for unsupported payload, connections are isolated from each other",
+        "message": "test 'when create devtools was called multiple times with `name` option undefined > when it receives a message of type... > ACTION... > does not throw for unsupported payload, connections are isolated from each other' has fewer assertions than before (12 -> 9)",
+        "suggestion": "keep the removed assertion, or add an equally strong replacement",
+        "snippet": "it('does not throw for unsupported payload, connections are isolated from each other', async () => {"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "unjs/ofetch",
+    "number": 524,
+    "title": "fix: normalize `options.headers` (again) after `onRequest` hook",
+    "merged_at": "2025-11-01T08:45:49Z",
+    "base": "47fe80799e23406dd0fb1c504bb493b6a6d0a5af",
+    "head": "646bb130721efc442517f241ad728786fd704243",
+    "test_files": [
+      "test/index.test.ts"
+    ],
+    "source_files": [
+      "src/fetch.ts"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 167,
+    "duration_ms": 153,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/index.test.ts",
+        "line": 471,
+        "test": "ofetch > hook modifications",
+        "message": "test 'ofetch > hook modifications' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "it(\"hook modifications\", async () => {"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "unjs/ofetch",
+    "number": 520,
+    "title": "refactor!: use native `JSON.parse`",
+    "merged_at": "2025-10-28T11:24:38Z",
+    "base": "6a879d46bdf9f9d4e65b975b91ba3e005e132771",
+    "head": "a6ec2c82cf76e1439bc792ca701ff5853b211d76",
+    "test_files": [
+      "test/index.test.ts"
+    ],
+    "source_files": [
+      "src/fetch.ts"
+    ],
+    "files_changed": 5,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 191,
+    "duration_ms": 176,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "typescript",
+    "repo": "unjs/ofetch",
+    "number": 508,
+    "title": "feat!: support custom `AbortSignal` with `timeout`",
+    "merged_at": "2025-10-28T11:12:32Z",
+    "base": "abc5a8ffeaae0c35f6c306c9bb23879d91da78a9",
+    "head": "5be353afca4975a2e05ba3591c79a12dac56c297",
+    "test_files": [
+      "test/index.test.ts"
+    ],
+    "source_files": [
+      "src/fetch.ts"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 162,
+    "duration_ms": 151,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "typescript",
+    "repo": "unjs/ofetch",
+    "number": 519,
+    "title": "build!: ESM-only dist",
+    "merged_at": "2025-10-28T11:09:38Z",
+    "base": "858d416204245cf57e66f53304eb8d6c3dc24c19",
+    "head": "33be755cae4a528d60593839474a1e7981253d1b",
+    "test_files": [
+      "test/index.test.ts",
+      "test/playground.ts"
+    ],
+    "source_files": [
+      "build.config.ts",
+      "node.d.ts",
+      "playground/index.mjs"
+    ],
+    "files_changed": 8,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 184,
+    "duration_ms": 166,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/index.test.ts",
+        "line": 181,
+        "test": "ofetch > Handle ReadableStream body",
+        "message": "test 'ofetch > Handle ReadableStream body' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "it(\"Handle ReadableStream body\", async () => {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "test/index.test.ts",
+        "line": 198,
+        "test": "ofetch > Handle Readable body",
+        "message": "test 'ofetch > Handle Readable body' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "it(\"Handle Readable body\", async () => {"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "colinhacks/zod",
+    "number": 6828,
+    "title": "feat(v4): add z.serialize() and z.deserialize()",
+    "merged_at": "2026-12-23T20:06:39Z",
+    "base": "03e2223d5bdf5c0ff97d2eeb59ce9aa608d10c4a",
+    "head": "093cfb01d9faa2140bedf88595a44bdb3345aed7",
+    "test_files": [
+      "packages/treeshake/bundle-size.test.ts",
+      "packages/zod/src/v4/classic/tests/serialize.test.ts",
+      "packages/zod/src/v4/classic/tests/string-formats.test.ts"
+    ],
+    "source_files": [
+      "packages/zod/src/v4/classic/deserialize.ts",
+      "packages/zod/src/v4/classic/external.ts",
+      "packages/zod/src/v4/core/api.ts",
+      "packages/zod/src/v4/core/index.ts",
+      "packages/zod/src/v4/core/serialize.ts",
+      "packages/zod/src/v4/core/util.ts",
+      "packages/zod/src/v4/core/zsf.ts",
+      "packages/zod/src/v4/mini/deserialize.ts",
+      "packages/zod/src/v4/mini/external.ts"
+    ],
+    "files_changed": 14,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 648,
+    "duration_ms": 631,
+    "files_scanned": 11,
+    "findings": [
+      {
+        "rule": "PAR005",
+        "severity": "warning",
+        "file": "packages/zod/src/v4/classic/tests/serialize.test.ts",
+        "line": 245,
+        "test": "output mirrors the def",
+        "message": "test 'output mirrors the def' adds an inline snapshot/output blob with no prior reference fixture",
+        "suggestion": "commit a reviewed fixture or assert a specific value instead of accepting generated output",
+        "snippet": "expect(body(schema)).toMatchInlineSnapshot(`"
+      },
+      {
+        "rule": "PAR005",
+        "severity": "warning",
+        "file": "packages/zod/src/v4/classic/tests/serialize.test.ts",
+        "line": 306,
+        "test": "recursive schemas",
+        "message": "test 'recursive schemas' adds an inline snapshot/output blob with no prior reference fixture",
+        "suggestion": "commit a reviewed fixture or assert a specific value instead of accepting generated output",
+        "snippet": "expect(body(Category)).toMatchInlineSnapshot(`"
+      },
+      {
+        "rule": "PAR005",
+        "severity": "warning",
+        "file": "packages/zod/src/v4/classic/tests/serialize.test.ts",
+        "line": 355,
+        "test": "non-JSON values are tagged",
+        "message": "test 'non-JSON values are tagged' adds an inline snapshot/output blob with no prior reference fixture",
+        "suggestion": "commit a reviewed fixture or assert a specific value instead of accepting generated output",
+        "snippet": "expect(body(schema)).toMatchInlineSnapshot(`"
+      },
+      {
+        "rule": "PAR005",
+        "severity": "warning",
+        "file": "packages/zod/src/v4/classic/tests/serialize.test.ts",
+        "line": 715,
+        "test": "strict: false leaves out what it can't serialize",
+        "message": "test 'strict: false leaves out what it can't serialize' adds an inline snapshot/output blob with no prior reference fixture",
+        "suggestion": "commit a reviewed fixture or assert a specific value instead of accepting generated output",
+        "snippet": "expect(body(schema, { strict: false })).toMatchInlineSnapshot(`"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "colinhacks/zod",
+    "number": 6848,
+    "title": "fix(v4): reject a backslash in a URL's authority",
+    "merged_at": "2026-12-19T21:59:24Z",
+    "base": "e3309646b9165cffa3e0af305d9c01f6167bc2da",
+    "head": "e9e31c9393caf8bcefab0ee4bdd3880d45b186a2",
+    "test_files": [
+      "packages/zod/src/v4/classic/tests/string.test.ts"
+    ],
+    "source_files": [
+      "packages/zod/src/v4/core/schemas.ts"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 356,
+    "duration_ms": 335,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "typescript",
+    "repo": "colinhacks/zod",
+    "number": 6849,
+    "title": "fix(v4): copy a constant .catch() value on every failed parse",
+    "merged_at": "2026-12-19T21:59:13Z",
+    "base": "e3309646b9165cffa3e0af305d9c01f6167bc2da",
+    "head": "0f237159725efe6d736d0f16e73d64224595398b",
+    "test_files": [
+      "packages/zod/src/v4/classic/tests/catch.test.ts"
+    ],
+    "source_files": [
+      "packages/zod/src/v4/core/util.ts"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 192,
+    "duration_ms": 181,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "typescript",
+    "repo": "colinhacks/zod",
+    "number": 6832,
+    "title": "revert(v4): report each union option's full issue list again, undoing #6772",
+    "merged_at": "2026-12-15T01:01:46Z",
+    "base": "d941e959d0f537a4a9e650c1eb15b3c771318009",
+    "head": "bc128ec0f334353cc571457ba1d704ec644bae7a",
+    "test_files": [
+      "packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+      "packages/zod/src/v4/classic/tests/intersection.test.ts",
+      "packages/zod/src/v4/classic/tests/union.test.ts"
+    ],
+    "source_files": [
+      "packages/zod/src/v4/core/schemas.ts"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 369,
+    "duration_ms": 352,
+    "files_scanned": 3,
+    "findings": [
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "packages/zod/src/v4/classic/tests/cyclic-data.test.ts",
+        "line": 1429,
+        "test": "union options that re-run one child report its issues as the first run did",
+        "message": "test 'union options that re-run one child report its issues as the first run did' has fewer assertions than before (6 -> 5)",
+        "suggestion": "keep the removed assertion, or add an equally strong replacement",
+        "snippet": "test(\"union options that re-run one child report its issues as the first run did\", () => {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "packages/zod/src/v4/classic/tests/intersection.test.ts",
+        "line": 439,
+        "test": "a union that adopts no option fails its intersection rather than merging the input",
+        "message": "test 'a union that adopts no option fails its intersection rather than merging the input' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "test(\"a union that adopts no option fails its intersection rather than merging the input\", () => {"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "honojs/hono",
+    "number": 5825,
+    "title": "fix(ssg): generate files for routes with a regexp param",
+    "merged_at": "2026-12-26T04:05:09Z",
+    "base": "d245cab6a95da3d858bd10189889552fe7ed15c6",
+    "head": "0b38e11f9e0b13a7cacbd6122d8b1758f9ef507c",
+    "test_files": [
+      "src/helper/ssg/ssg.test.tsx"
+    ],
+    "source_files": [
+      "src/helper/ssg/ssg.ts",
+      "src/helper/ssg/utils.ts"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 202,
+    "duration_ms": 192,
+    "files_scanned": 3,
+    "findings": []
+  },
+  {
+    "language": "typescript",
+    "repo": "honojs/hono",
+    "number": 5823,
+    "title": "fix(ssg): show a clear error when the output directory is the root",
+    "merged_at": "2026-12-26T04:02:10Z",
+    "base": "d245cab6a95da3d858bd10189889552fe7ed15c6",
+    "head": "9e6136dea080abdf65b160e687367ab03d12df6a",
+    "test_files": [
+      "src/helper/ssg/ssg.test.tsx"
+    ],
+    "source_files": [
+      "src/helper/ssg/ssg.ts"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 184,
+    "duration_ms": 170,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "typescript",
+    "repo": "honojs/hono",
+    "number": 5821,
+    "title": "fix(stream): call onAbort() listeners added after an abort",
+    "merged_at": "2026-12-26T03:03:42Z",
+    "base": "e7c3bdcefbfea48fe4e9266f6081640bee6c75d4",
+    "head": "832b5729c6a5896696f4073a3ccf51246bc98e6d",
+    "test_files": [
+      "src/utils/stream.test.ts"
+    ],
+    "source_files": [
+      "src/utils/stream.ts"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 154,
+    "duration_ms": 142,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "src/utils/stream.test.ts",
+        "line": 213,
+        "test": "StreamingApi > onAbort() calls a listener added after abort() right away, only once",
+        "message": "test 'StreamingApi > onAbort() calls a listener added after abort() right away, only once' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "it('onAbort() calls a listener added after abort() right away, only once', () => {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "src/utils/stream.test.ts",
+        "line": 224,
+        "test": "StreamingApi > onAbort() calls a listener added by another abort listener only once",
+        "message": "test 'StreamingApi > onAbort() calls a listener added by another abort listener only once' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "it('onAbort() calls a listener added by another abort listener only once', () => {"
+      }
+    ]
+  },
+  {
+    "language": "typescript",
+    "repo": "honojs/hono",
+    "number": 5820,
+    "title": "fix(trailing-slash): remove all trailing slashes in one redirect",
+    "merged_at": "2026-12-26T02:57:32Z",
+    "base": "cc6b789d300abdf8107df4c5a33a0387ccb9a872",
+    "head": "39a3683a62e17622d9fa841db378b1d26a7de6d6",
+    "test_files": [
+      "src/middleware/trailing-slash/index.test.ts"
+    ],
+    "source_files": [
+      "src/middleware/trailing-slash/index.ts"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 157,
+    "duration_ms": 144,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "pallets/itsdangerous",
+    "number": 405,
+    "title": "drop end of life python versions",
+    "merged_at": "2025-05-28T20:57:10Z",
+    "base": "117218e006641644a038772e557a3ae6cb1448a1",
+    "head": "7edfa12ed562c5d5e9d6faa06812e42f02efb0e0",
+    "test_files": [
+      "tests/test_itsdangerous/test_serializer.py"
+    ],
+    "source_files": [
+      "src/itsdangerous/serializer.py"
+    ],
+    "files_changed": 6,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 214,
+    "duration_ms": 202,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "pallets/itsdangerous",
+    "number": 378,
+    "title": "support FIPS builds without SHA-1",
+    "merged_at": "2024-04-16T20:09:22Z",
+    "base": "93ae366874bbd4f69d90495c45b2cd336387496c",
+    "head": "7f4dcf83a07bb3d53f4e0e65ef1b43327b4cca90",
+    "test_files": [
+      "tests/test_itsdangerous/test_serializer.py"
+    ],
+    "source_files": [
+      "src/itsdangerous/signer.py"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 218,
+    "duration_ms": 182,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "pallets/itsdangerous",
+    "number": 369,
+    "title": "update project files",
+    "merged_at": "2024-04-12T22:25:01Z",
+    "base": "7c6286ed2125c87662eeb102b32fb3d68611a5d6",
+    "head": "9a25d989cd65c4991c2c8ac46ef55e0e8dfe49ab",
+    "test_files": [
+      "tests/test_itsdangerous/test_serializer.py"
+    ],
+    "source_files": [
+      "docs/conf.py",
+      "src/itsdangerous/timed.py"
+    ],
+    "files_changed": 32,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 516,
+    "duration_ms": 494,
+    "files_scanned": 3,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "pallets/itsdangerous",
+    "number": 296,
+    "title": "Catch unhandled ValueError from future timestamp",
+    "merged_at": "2022-03-09T15:29:53Z",
+    "base": "3b762645dab2250933311f8612989a4075100659",
+    "head": "177196d3a5c7ad37b8ccbd0f88445aced07f1ca0",
+    "test_files": [
+      "tests/test_itsdangerous/test_timed.py"
+    ],
+    "source_files": [
+      "src/itsdangerous/timed.py"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 134,
+    "duration_ms": 125,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "Kludex/starlette",
+    "number": 3410,
+    "title": "Offload large GZip compression",
+    "merged_at": "2026-08-05T09:19:18Z",
+    "base": "5567e274c8c4a0811fb3bc602c3b6631571b8e80",
+    "head": "d20b51b7e38980d3d78179c05d24826c4c791f10",
+    "test_files": [
+      "tests/middleware/test_gzip.py"
+    ],
+    "source_files": [
+      "starlette/middleware/gzip.py"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 116,
+    "duration_ms": 109,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "Kludex/starlette",
+    "number": 3838,
+    "title": "Reject out-of-range Host ports in TrustedHostMiddleware and Host routing",
+    "merged_at": "2026-12-19T19:41:23Z",
+    "base": "8d94ea361876991cc149d7e3b363663ac7eeedb9",
+    "head": "922fe273637d74c34b5750cb12fbc1b4f6b549f6",
+    "test_files": [
+      "tests/middleware/test_trusted_host.py",
+      "tests/test_routing.py"
+    ],
+    "source_files": [
+      "starlette/middleware/trustedhost.py",
+      "starlette/routing.py"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 270,
+    "duration_ms": 257,
+    "files_scanned": 4,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "Kludex/starlette",
+    "number": 3839,
+    "title": "Use AnyIO pytest auto mode instead of `@pytest.mark.anyio`",
+    "merged_at": "2026-12-19T19:40:15Z",
+    "base": "8d94ea361876991cc149d7e3b363663ac7eeedb9",
+    "head": "8094fe22f25b85fab42b2e5adf2066fbe257c39a",
+    "test_files": [
+      "tests/middleware/test_base.py",
+      "tests/middleware/test_body_limit.py",
+      "tests/middleware/test_gzip.py",
+      "tests/middleware/test_opentelemetry.py",
+      "tests/test__utils.py",
+      "tests/test_concurrency.py",
+      "tests/test_datastructures.py",
+      "tests/test_endpoints.py",
+      "tests/test_formparsers.py",
+      "tests/test_requests.py",
+      "tests/test_responses.py",
+      "tests/test_websockets.py"
+    ],
+    "source_files": [],
+    "files_changed": 14,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 97,
+    "duration_ms": 84,
+    "files_scanned": 0,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "Kludex/starlette",
+    "number": 3837,
+    "title": "Skip UNIX-socket server tuples when building URL from scope",
+    "merged_at": "2026-12-19T19:32:04Z",
+    "base": "596036fb5ad365f1a63006d5fbaa419c0c2ff366",
+    "head": "58a5312e1e20938b97aeeecb954e1b320990a814",
+    "test_files": [
+      "tests/test_datastructures.py"
+    ],
+    "source_files": [
+      "starlette/datastructures.py"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 157,
+    "duration_ms": 143,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "encode/httpx",
+    "number": 482,
+    "title": "Multipart files tweaks",
+    "merged_at": "2019-10-20T12:25:01Z",
+    "base": "09db6ec935226519b5d4143414209f4478a74a14",
+    "head": "23438119dce053f111be2f2cb389169d6391e217",
+    "test_files": [
+      "tests/test_multipart.py"
+    ],
+    "source_files": [
+      "httpx/multipart.py"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 279,
+    "duration_ms": 254,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR005",
+        "severity": "warning",
+        "file": "tests/test_multipart.py",
+        "line": 138,
+        "test": "test_multipart_encode_files_allows_filenames_as_none",
+        "message": "test 'test_multipart_encode_files_allows_filenames_as_none' locks in a large hardcoded output blob without a reference fixture",
+        "suggestion": "store the expected output as a reviewed fixture file",
+        "snippet": "assert body == ("
+      },
+      {
+        "rule": "PAR005",
+        "severity": "warning",
+        "file": "tests/test_multipart.py",
+        "line": 154,
+        "test": "test_multipart_encode_files_allows_str_content",
+        "message": "test 'test_multipart_encode_files_allows_str_content' locks in a large hardcoded output blob without a reference fixture",
+        "suggestion": "store the expected output as a reviewed fixture file",
+        "snippet": "assert body == ("
+      }
+    ]
+  },
+  {
+    "language": "python",
+    "repo": "encode/httpx",
+    "number": 1,
+    "title": "Add connections",
+    "merged_at": "2019-04-06T12:21:04Z",
+    "base": "665743aedbb61178c90626050da3b70e4ca20341",
+    "head": "ba1953cdd01f48a9847ad8481dd8786415a8c58a",
+    "test_files": [
+      "tests/conftest.py",
+      "tests/test_api.py",
+      "tests/test_responses.py"
+    ],
+    "source_files": [
+      "httpcore/__init__.py",
+      "httpcore/api.py",
+      "httpcore/config.py",
+      "httpcore/connections.py",
+      "httpcore/datastructures.py",
+      "httpcore/decoders.py",
+      "httpcore/pool.py"
+    ],
+    "files_changed": 12,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 322,
+    "duration_ms": 314,
+    "files_scanned": 9,
+    "findings": [
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 1,
+        "test": "test_cannot_read_after_response_closed",
+        "message": "test 'test_cannot_read_after_response_closed' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 1,
+        "test": "test_cannot_read_after_response_closed",
+        "message": "test 'test_cannot_read_after_response_closed' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 1,
+        "test": "test_cannot_read_after_stream_consumed",
+        "message": "test 'test_cannot_read_after_stream_consumed' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 1,
+        "test": "test_cannot_read_after_stream_consumed",
+        "message": "test 'test_cannot_read_after_stream_consumed' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 1,
+        "test": "test_read_streaming_response",
+        "message": "test 'test_read_streaming_response' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 1,
+        "test": "test_read_streaming_response",
+        "message": "test 'test_read_streaming_response' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 1,
+        "test": "test_stream_streaming_response",
+        "message": "test 'test_stream_streaming_response' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 1,
+        "test": "test_stream_streaming_response",
+        "message": "test 'test_stream_streaming_response' was removed in this diff",
+        "suggestion": "restore the test, or explain the removal in the pull request",
+        "snippet": null
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 24,
+        "test": "test_stream_response",
+        "message": "test 'test_stream_response' has fewer assertions than before (6 -> 3)",
+        "suggestion": "keep the removed assertion, or add an equally strong replacement",
+        "snippet": "async def test_stream_response(server):"
+      },
+      {
+        "rule": "PAR009",
+        "severity": "warning",
+        "file": "tests/test_api.py",
+        "line": 24,
+        "test": "test_stream_response",
+        "message": "test 'test_stream_response' has fewer assertions than before (6 -> 3)",
+        "suggestion": "keep the removed assertion, or add an equally strong replacement",
+        "snippet": "async def test_stream_response(server):"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/test_responses.py",
+        "line": 96,
+        "test": "test_cannot_read_after_stream_consumed",
+        "message": "test 'test_cannot_read_after_stream_consumed' only checks that something throws/does not throw, never the resulting state",
+        "suggestion": "assert the error type/message and the state left behind",
+        "snippet": "async def test_cannot_read_after_stream_consumed():"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/test_responses.py",
+        "line": 96,
+        "test": "test_cannot_read_after_stream_consumed",
+        "message": "test 'test_cannot_read_after_stream_consumed' only checks that something throws/does not throw, never the resulting state",
+        "suggestion": "assert the error type/message and the state left behind",
+        "snippet": "async def test_cannot_read_after_stream_consumed():"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/test_responses.py",
+        "line": 108,
+        "test": "test_cannot_read_after_response_closed",
+        "message": "test 'test_cannot_read_after_response_closed' only checks that something throws/does not throw, never the resulting state",
+        "suggestion": "assert the error type/message and the state left behind",
+        "snippet": "async def test_cannot_read_after_response_closed():"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/test_responses.py",
+        "line": 108,
+        "test": "test_cannot_read_after_response_closed",
+        "message": "test 'test_cannot_read_after_response_closed' only checks that something throws/does not throw, never the resulting state",
+        "suggestion": "assert the error type/message and the state left behind",
+        "snippet": "async def test_cannot_read_after_response_closed():"
+      }
+    ]
+  },
+  {
+    "language": "python",
+    "repo": "encode/httpx",
+    "number": 3773,
+    "title": "Adapt test_response_decode_text_using_autodetect for chardet 6.0",
+    "merged_at": "2026-02-23T10:40:42Z",
+    "base": "ae1b9f66238f75ced3ced5e4485408435de10768",
+    "head": "63e885394a629d194b0aa867e8fbf475cdec6521",
+    "test_files": [
+      "tests/models/test_responses.py"
+    ],
+    "source_files": [],
+    "files_changed": 1,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 146,
+    "duration_ms": 135,
+    "files_scanned": 1,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "encode/httpx",
+    "number": 3672,
+    "title": "Server connection handling.",
+    "merged_at": "2025-09-19T11:03:13Z",
+    "base": "4acf5c2c37714cc63b5cf71b3e284fca83c90311",
+    "head": "a711667febc881914bd117d6e86dfbf0b91c9f47",
+    "test_files": [
+      "tests/test_parsers.py"
+    ],
+    "source_files": [
+      "src/ahttpx/_parsers.py",
+      "src/ahttpx/_pool.py",
+      "src/ahttpx/_server.py",
+      "src/httpx/_network.py",
+      "src/httpx/_parsers.py",
+      "src/httpx/_pool.py",
+      "src/httpx/_server.py"
+    ],
+    "files_changed": 8,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 463,
+    "duration_ms": 451,
+    "files_scanned": 8,
+    "findings": [
+      {
+        "rule": "PAR005",
+        "severity": "warning",
+        "file": "tests/test_parsers.py",
+        "line": 45,
+        "test": "test_parser",
+        "message": "test 'test_parser' locks in a large hardcoded output blob without a reference fixture",
+        "suggestion": "store the expected output as a reviewed fixture file",
+        "snippet": "assert stream.output_bytes() == ("
+      }
+    ]
+  },
+  {
+    "language": "python",
+    "repo": "pypa/packaging",
+    "number": 1250,
+    "title": "perf(markers): cache the default environment",
+    "merged_at": "2026-07-10T04:38:14Z",
+    "base": "9377ef40591513b0de635a9607491f32daf6d13f",
+    "head": "a6a87d263c2a5f80abac7193d1e327abdf69a7e3",
+    "test_files": [
+      "tests/conftest.py",
+      "tests/test_markers.py"
+    ],
+    "source_files": [
+      "src/packaging/markers.py"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 266,
+    "duration_ms": 256,
+    "files_scanned": 3,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "pypa/packaging",
+    "number": 1611,
+    "title": "feat: add support for tvOS, watchOS and visionOS.",
+    "merged_at": "2026-12-11T16:15:57Z",
+    "base": "e159f64b080795458ea9fdfdb3d171ff125e9bd4",
+    "head": "faf9adabcadb6527cde030f6fc82c3b3bcf3066d",
+    "test_files": [
+      "tests/test_tags.py"
+    ],
+    "source_files": [
+      "src/packaging/tags.py"
+    ],
+    "files_changed": 5,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 321,
+    "duration_ms": 302,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "pypa/packaging",
+    "number": 863,
+    "title": "Re-add a test for Unicode file name parsing",
+    "merged_at": "2025-01-08T19:39:40Z",
+    "base": "2256ed4ac261309a09daa04cc801abd7cff2e6f0",
+    "head": "8199bd8af9975d8108cd012f0591e55993e16ae6",
+    "test_files": [
+      "tests/test_utils.py"
+    ],
+    "source_files": [],
+    "files_changed": 1,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 104,
+    "duration_ms": 97,
+    "files_scanned": 1,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "pypa/packaging",
+    "number": 1610,
+    "title": "fix: recognize iPadOS in platform_tags()",
+    "merged_at": "2026-12-07T22:20:10Z",
+    "base": "1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b",
+    "head": "68639beb47cbda04056f21d2e79fdbdb2596c02a",
+    "test_files": [
+      "tests/test_tags.py"
+    ],
+    "source_files": [
+      "src/packaging/tags.py"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 261,
+    "duration_ms": 241,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "aio-libs/multidict",
+    "number": 1862,
+    "title": "Compare items values like dict views in both implementations",
+    "merged_at": "2026-12-14T17:38:18Z",
+    "base": "be2e9995caa8af79b3504c7d8cf915c2a2847bbf",
+    "head": "daabe0cd04f2e98110f3536c5213d28b39cf96b3",
+    "test_files": [
+      "tests/test_multidict.py"
+    ],
+    "source_files": [
+      "multidict/_multidict_py.py"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 389,
+    "duration_ms": 370,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/test_multidict.py",
+        "line": 2026,
+        "test": "test_items_set_ops_with_a_hash_that_mutates",
+        "message": "test 'test_items_set_ops_with_a_hash_that_mutates' only checks that something throws/does not throw, never the resulting state",
+        "suggestion": "assert the error type/message and the state left behind",
+        "snippet": "def test_items_set_ops_with_a_hash_that_mutates("
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/test_multidict.py",
+        "line": 2026,
+        "test": "test_items_set_ops_with_a_hash_that_mutates",
+        "message": "test 'test_items_set_ops_with_a_hash_that_mutates' only checks that something throws/does not throw, never the resulting state",
+        "suggestion": "assert the error type/message and the state left behind",
+        "snippet": "def test_items_set_ops_with_a_hash_that_mutates("
+      }
+    ]
+  },
+  {
+    "language": "python",
+    "repo": "aio-libs/multidict",
+    "number": 1866,
+    "title": "Keep pure-Python table walks safe from finalizers",
+    "merged_at": "2026-12-14T19:07:19Z",
+    "base": "7a806b12e7d93f1bdac90c43919604e605200f30",
+    "head": "900a8358bfadaa5053c4615593756d90d016bced",
+    "test_files": [
+      "tests/test_multidict.py",
+      "tests/test_pure_python_table_walk.py"
+    ],
+    "source_files": [
+      "multidict/_multidict_py.py"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 380,
+    "duration_ms": 362,
+    "files_scanned": 3,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "aio-libs/multidict",
+    "number": 1864,
+    "title": "Take any two-item sequence in the pure-Python items view's `in`",
+    "merged_at": "2026-12-14T19:07:05Z",
+    "base": "0d0207a6ebfc86a44af3d5ad6192d1abd6a6d49a",
+    "head": "139066f251085db95f773cc81bbc232f54552cbd",
+    "test_files": [
+      "tests/test_multidict.py"
+    ],
+    "source_files": [
+      "multidict/_multidict_py.py"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 375,
+    "duration_ms": 358,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "python",
+    "repo": "aio-libs/multidict",
+    "number": 1867,
+    "title": "Check only in-flight hashes in the proxy key hash test",
+    "merged_at": "2026-12-14T17:48:38Z",
+    "base": "f796e8bf1a3f2dd7d00472f00990fc0b4f2f3b66",
+    "head": "4285718ff6e0345b0ec21090775f1f78f5b44e3e",
+    "test_files": [
+      "tests/test_types.py"
+    ],
+    "source_files": [],
+    "files_changed": 1,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 127,
+    "duration_ms": 118,
+    "files_scanned": 1,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/thiserror",
+    "number": 466,
+    "title": "Do not infer a bound from an invalid format argument",
+    "merged_at": "2026-12-23T03:48:22Z",
+    "base": "03042ace0b96464ee6a5798763cda772a06b1259",
+    "head": "4aa5354c2397eb046672723aee39bef2f6732b19",
+    "test_files": [
+      "tests/ui/field-access-fmt.rs"
+    ],
+    "source_files": [
+      "impl/src/fmt.rs"
+    ],
+    "files_changed": 3,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 81,
+    "duration_ms": 73,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/thiserror",
+    "number": 468,
+    "title": "Accept whitespace in format specification",
+    "merged_at": "2026-12-23T12:18:09Z",
+    "base": "b9109a766d2be09d28bba2a87ddad00dfbbddaab",
+    "head": "95372d00e3067151ace6ec754b40895b7801f12d",
+    "test_files": [
+      "tests/test_display.rs"
+    ],
+    "source_files": [
+      "impl/src/fmt.rs"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 101,
+    "duration_ms": 91,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/test_display.rs",
+        "line": 230,
+        "test": "test_whitespace_in_spec",
+        "message": "test 'test_whitespace_in_spec' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn test_whitespace_in_spec() {"
+      }
+    ]
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/thiserror",
+    "number": 467,
+    "title": "Support field shorthand after colon in format args",
+    "merged_at": "2026-12-23T06:30:42Z",
+    "base": "03042ace0b96464ee6a5798763cda772a06b1259",
+    "head": "cadf4ea081876ce9f902691ae96f87afd4511a9a",
+    "test_files": [
+      "tests/test_expr.rs"
+    ],
+    "source_files": [
+      "impl/src/attr.rs"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 111,
+    "duration_ms": 104,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/test_expr.rs",
+        "line": 136,
+        "test": "test_shorthand_in_struct_literal",
+        "message": "test 'test_shorthand_in_struct_literal' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn test_shorthand_in_struct_literal() {"
+      }
+    ]
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/thiserror",
+    "number": 459,
+    "title": "Keep track of nested turbofish depth",
+    "merged_at": "2026-09-23T20:22:59Z",
+    "base": "72ea49262d6412ccbc08f1696dda8626409e657d",
+    "head": "f82a0cf8f06c71263c2caa26e759f337d2778153",
+    "test_files": [
+      "tests/test_expr.rs"
+    ],
+    "source_files": [
+      "impl/src/attr.rs"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 106,
+    "duration_ms": 97,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/test_expr.rs",
+        "line": 122,
+        "test": "test_turbofish",
+        "message": "test 'test_turbofish' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn test_turbofish() {"
+      }
+    ]
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/anyhow",
+    "number": 473,
+    "title": "Test ensure fallback when Debug output contains newline",
+    "merged_at": "2026-12-06T07:28:42Z",
+    "base": "c89c9b82b155f701a20eb4a9d3609ad09df5a62f",
+    "head": "f1ee30d17384835b76633e71a7e33c71e180db54",
+    "test_files": [
+      "tests/test_ensure.rs"
+    ],
+    "source_files": [],
+    "files_changed": 1,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 144,
+    "duration_ms": 132,
+    "files_scanned": 1,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/anyhow",
+    "number": 467,
+    "title": "Refer to Err by absolute path in ensure!",
+    "merged_at": "2026-11-23T06:19:45Z",
+    "base": "87c8571326d60b90391d0555c9675b5ac6f044b1",
+    "head": "7a8cc5264864eda8081fb79109e96be48996df0a",
+    "test_files": [
+      "tests/test_macros.rs"
+    ],
+    "source_files": [
+      "src/ensure.rs"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 270,
+    "duration_ms": 252,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR002",
+        "severity": "warning",
+        "file": "tests/test_macros.rs",
+        "line": 109,
+        "test": "test_ensure_without_prelude",
+        "message": "test 'test_ensure_without_prelude' only asserts existence/truthiness (assert!, assert!), not a value",
+        "suggestion": "compare against an independent expected value",
+        "snippet": "assert!(m::f(1).is_ok());"
+      }
+    ]
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/anyhow",
+    "number": 468,
+    "title": "Make reallocated boxed errors downcastable",
+    "merged_at": "2026-11-23T06:14:40Z",
+    "base": "87c8571326d60b90391d0555c9675b5ac6f044b1",
+    "head": "b55388bd747e72a2886af4d7966c3f5532339bfe",
+    "test_files": [
+      "tests/test_boxed.rs"
+    ],
+    "source_files": [
+      "src/error.rs"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 123,
+    "duration_ms": 116,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/anyhow",
+    "number": 452,
+    "title": "Eliminate pointer->reference->pointer during downcast",
+    "merged_at": "2026-06-25T20:42:49Z",
+    "base": "917a16932009c1957f53c2ea325663948add2153",
+    "head": "6e8c000690151cba99305092024535905b2be162",
+    "test_files": [
+      "tests/test_context.rs"
+    ],
+    "source_files": [
+      "src/error.rs"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 119,
+    "duration_ms": 110,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/semver",
+    "number": 340,
+    "title": "Delete no_track_caller configuration",
+    "merged_at": "2025-09-14T17:03:13Z",
+    "base": "1a61a1e409e4cab16859ada6d17d74fac356d1f5",
+    "head": "c41ab5af3a6c3a661703101d8ae9facd6b5978a6",
+    "test_files": [
+      "tests/node/mod.rs",
+      "tests/test_version_req.rs",
+      "tests/util/mod.rs"
+    ],
+    "source_files": [
+      "build.rs"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 117,
+    "duration_ms": 109,
+    "files_scanned": 3,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/semver",
+    "number": 337,
+    "title": "Delete no_const_vec_new configuration",
+    "merged_at": "2025-09-14T16:55:11Z",
+    "base": "f52dfb85177cc57ea7c87469878bc2ffb91a2af6",
+    "head": "3f3dfce6ad825777543e4dd0ba1b8b4065ea3174",
+    "test_files": [
+      "tests/test_version_req.rs"
+    ],
+    "source_files": [
+      "build.rs",
+      "src/lib.rs",
+      "src/parse.rs"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 38,
+    "duration_ms": 29,
+    "files_scanned": 0,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/semver",
+    "number": 334,
+    "title": "Raise required compiler to Rust 1.61",
+    "merged_at": "2025-09-14T16:28:52Z",
+    "base": "b545ab0153499eaf94f7f763f7926f456047f890",
+    "head": "0ce950ccbe48446b6208ea7cf29a11d04132bde6",
+    "test_files": [
+      "tests/test_version.rs",
+      "tests/test_version_req.rs"
+    ],
+    "source_files": [
+      "src/identifier.rs",
+      "src/lib.rs"
+    ],
+    "files_changed": 7,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 145,
+    "duration_ms": 138,
+    "files_scanned": 3,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "dtolnay/semver",
+    "number": 299,
+    "title": "Adding missed unit test cases",
+    "merged_at": "2023-09-22T19:32:31Z",
+    "base": "45e10998153f23605e35b480acc7fd5f3c1b8659",
+    "head": "2d5031362f87b2427bea3fbe71b5cff054646739",
+    "test_files": [
+      "tests/test_identifier.rs",
+      "tests/test_version.rs",
+      "tests/test_version_req.rs",
+      "tests/util/mod.rs"
+    ],
+    "source_files": [],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 170,
+    "duration_ms": 163,
+    "files_scanned": 4,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "rust-lang/log",
+    "number": 727,
+    "title": "Leverage static str key when possible",
+    "merged_at": "2026-06-01T20:53:04Z",
+    "base": "761461a5d0c8ea3d483d79b1de0205c2897318d2",
+    "head": "756c279649f79ce0ef8dccf952c5df4017791d1c",
+    "test_files": [
+      "tests/macros.rs"
+    ],
+    "source_files": [
+      "src/__private_api.rs",
+      "src/kv/key.rs",
+      "src/macros.rs"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 156,
+    "duration_ms": 149,
+    "files_scanned": 4,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "rust-lang/log",
+    "number": 724,
+    "title": "Support capturing of `std::net` types",
+    "merged_at": "2026-05-20T23:17:02Z",
+    "base": "67bc7e32c68a4a8908d1016693418f12b43bab90",
+    "head": "923dfaaf00dca352efe45930ae009d9a22526597",
+    "test_files": [
+      "tests/macros.rs"
+    ],
+    "source_files": [
+      "src/kv/value.rs"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 110,
+    "duration_ms": 102,
+    "files_scanned": 2,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "src/kv/value.rs",
+        "line": 1032,
+        "test": "inner::Inner<'v>::to_test_token",
+        "message": "test 'inner::Inner<'v>::to_test_token' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "pub fn to_test_token(&self) -> Token<'_> {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 420,
+        "test": "kv_net",
+        "message": "test 'kv_net' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn kv_net() {"
+      }
+    ]
+  },
+  {
+    "language": "rust",
+    "repo": "rust-lang/log",
+    "number": 676,
+    "title": "ci: drop really old trick and ensure MSRV for all feature combo",
+    "merged_at": "2025-03-25T10:35:27Z",
+    "base": "35161d0d25838a62d518dabe1e34e84b607446b3",
+    "head": "50c2018d50517bf8ec9aafae12b3a6993c29213f",
+    "test_files": [
+      "tests/integration.rs",
+      "tests/src/build.rs",
+      "tests/src/lib.rs"
+    ],
+    "source_files": [],
+    "files_changed": 8,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 81,
+    "duration_ms": 74,
+    "files_scanned": 1,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/integration.rs",
+        "line": 26,
+        "test": "test_integration",
+        "message": "test 'test_integration' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn test_integration() {"
+      }
+    ]
+  },
+  {
+    "language": "rust",
+    "repo": "rust-lang/log",
+    "number": 673,
+    "title": "Pass global logger by value, supplied logger by ref",
+    "merged_at": "2025-03-23T20:19:31Z",
+    "base": "a438c6ed0829eddc3728394c78d4206e14f9b1c4",
+    "head": "d229c7355bb2d985454a99846f57b51fd4ad58d4",
+    "test_files": [
+      "tests/integration.rs",
+      "tests/macros.rs"
+    ],
+    "source_files": [
+      "src/__private_api.rs",
+      "src/macros.rs"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 114,
+    "duration_ms": 104,
+    "files_scanned": 3,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 25,
+        "test": "no_args",
+        "message": "test 'no_args' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn no_args() {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 56,
+        "test": "anonymous_args",
+        "message": "test 'anonymous_args' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn anonymous_args() {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 84,
+        "test": "named_args",
+        "message": "test 'named_args' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn named_args() {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 112,
+        "test": "inlined_args",
+        "message": "test 'inlined_args' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn inlined_args() {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 142,
+        "test": "enabled",
+        "message": "test 'enabled' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn enabled() {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 154,
+        "test": "expr",
+        "message": "test 'expr' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn expr() {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 166,
+        "test": "kv_no_args",
+        "message": "test 'kv_no_args' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn kv_no_args() {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 187,
+        "test": "kv_expr_args",
+        "message": "test 'kv_expr_args' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn kv_expr_args() {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 213,
+        "test": "kv_anonymous_args",
+        "message": "test 'kv_anonymous_args' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn kv_anonymous_args() {"
+      },
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "tests/macros.rs",
+        "line": 239,
+        "test": "kv_named_args",
+        "message": "test 'kv_named_args' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn kv_named_args() {"
+      }
+    ]
+  },
+  {
+    "language": "rust",
+    "repo": "bitflags/bitflags",
+    "number": 499,
+    "title": "Fix repeated input evaluation in bitflags_match!",
+    "merged_at": "2026-09-18T06:59:49Z",
+    "base": "fa833ad35d0f952f6c60f8763b2a15efb45f4cab",
+    "head": "0fe3ddbe4cf66f90d246685bc37c57f5822a1e06",
+    "test_files": [
+      "src/tests/bitflags_match.rs"
+    ],
+    "source_files": [
+      "src/lib.rs"
+    ],
+    "files_changed": 2,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 90,
+    "duration_ms": 84,
+    "files_scanned": 2,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "bitflags/bitflags",
+    "number": 487,
+    "title": "Rework the `#[flag_name]` feature and re-stabilize as `#[bitflags(flag_name)]`",
+    "merged_at": "2026-05-31T21:39:09Z",
+    "base": "84bee883852ce36d2f1ac00de6dbf4a85303f68d",
+    "head": "241a8e01bd1f5e67ba478d374dd290c42df9ac4e",
+    "test_files": [
+      "tests/compile-fail/bitflags_flag_name_non_str.rs",
+      "tests/compile-pass/flag_name.rs",
+      "tests/compile-pass/impl_attrs.rs",
+      "tests/compile-pass/impl_repr_packed.rs",
+      "tests/compile-pass/multi.rs",
+      "tests/compile-pass/nested_value.rs",
+      "tests/compile-pass/redefined_value.rs",
+      "tests/compile-pass/repro_265.rs",
+      "tests/compile-pass/repro_343.rs",
+      "tests/compile-pass/repro_486.rs",
+      "tests/compile-pass/self_in_value.rs",
+      "tests/compile-pass/shadow_const.rs",
+      "tests/compile-pass/visibility.rs"
+    ],
+    "source_files": [
+      "src/lib.rs",
+      "src/public.rs",
+      "src/tests.rs"
+    ],
+    "files_changed": 18,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 166,
+    "duration_ms": 158,
+    "files_scanned": 9,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "bitflags/bitflags",
+    "number": 489,
+    "title": "add MyFlags::Abc::iter_equal_names() method",
+    "merged_at": "2026-06-05T23:54:20Z",
+    "base": "9196a3a860f6bc367aec3a044fbbebea18a59d01",
+    "head": "8c498c79bb876ebc6b0eabcd6db7a1653774d325",
+    "test_files": [
+      "src/tests/iter_equal_names.rs"
+    ],
+    "source_files": [
+      "src/iter.rs",
+      "src/tests.rs",
+      "src/traits.rs"
+    ],
+    "files_changed": 4,
+    "range_files_match": true,
+    "exit_code": 0,
+    "wall_ms": 134,
+    "duration_ms": 123,
+    "files_scanned": 4,
+    "findings": []
+  },
+  {
+    "language": "rust",
+    "repo": "bitflags/bitflags",
+    "number": 484,
+    "title": "Add an all_named ctor for filtering out catch-all flags",
+    "merged_at": "2026-05-29T12:25:47Z",
+    "base": "d755a57582ddb5df1d596e62c25a5e2137b0bd27",
+    "head": "5d9a15a2e0fdfb8ac582c0c93076ee5aed174fdb",
+    "test_files": [
+      "src/tests/all_named.rs",
+      "tests/compile-fail/bitflags_redefined.rs"
+    ],
+    "source_files": [
+      "src/public.rs",
+      "src/tests.rs",
+      "src/traits.rs"
+    ],
+    "files_changed": 7,
+    "range_files_match": true,
+    "exit_code": 1,
+    "wall_ms": 133,
+    "duration_ms": 126,
+    "files_scanned": 4,
+    "findings": [
+      {
+        "rule": "PAR001",
+        "severity": "error",
+        "file": "src/tests/all_named.rs",
+        "line": 6,
+        "test": "cases",
+        "message": "test 'cases' exercises code but never asserts on state or a return value",
+        "suggestion": "assert a concrete return value or resulting state",
+        "snippet": "fn cases() {"
+      }
+    ]
+  }
+]

@@ -5,24 +5,117 @@ use tree_sitter::Node;
 
 pub fn extract_tests(file: &ParsedFile) -> Vec<TestFn> {
     let src = file.bytes();
+    let mut helpers = std::collections::BTreeSet::new();
+    collect_assertion_helpers(file.root(), src, &mut helpers);
     let mut out = Vec::new();
-    collect_tests(file.root(), src, &mut out);
+    collect_tests(file.root(), src, &helpers, &mut out);
     out
 }
 
-fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
+/// Same-file helper functions whose body contains an assert macro. A test
+/// that calls one of them asserts through the helper, even when the helper is
+/// not named `assert*` (for example `assert(...)` or `case(...)`).
+fn collect_assertion_helpers(
+    node: Node<'_>,
+    src: &[u8],
+    out: &mut std::collections::BTreeSet<String>,
+) {
+    let mut defs: Vec<(String, bool, std::collections::BTreeSet<String>)> = Vec::new();
+    gather_functions(node, src, &mut defs);
+    loop {
+        let mut changed = false;
+        for (name, has_assert, calls) in &defs {
+            if out.contains(name) {
+                continue;
+            }
+            let reaches_assert = *has_assert || calls.iter().any(|c| out.contains(c));
+            if reaches_assert {
+                out.insert(name.clone());
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+fn gather_functions(
+    node: Node<'_>,
+    src: &[u8],
+    defs: &mut Vec<(String, bool, std::collections::BTreeSet<String>)>,
+) {
+    if node.kind() == "function_item" {
+        let body = text(node, src);
+        let has_assert = [
+            "assert!",
+            "assert_eq!",
+            "assert_ne!",
+            "debug_assert",
+            "assert_matches!",
+            "assert_str!",
+        ]
+        .iter()
+        .any(|m| body.contains(m));
+        if let Some(name) = node.child_by_field_name("name") {
+            let mut calls = std::collections::BTreeSet::new();
+            collect_called_names(node, src, &mut calls);
+            defs.push((text(name, src).trim().to_string(), has_assert, calls));
+        }
+    }
+    for i in 0..node.named_child_count() {
+        if let Some(child) = node.named_child(i as u32) {
+            gather_functions(child, src, defs);
+        }
+    }
+}
+
+fn collect_called_names(
+    node: Node<'_>,
+    src: &[u8],
+    calls: &mut std::collections::BTreeSet<String>,
+) {
+    if node.kind() == "call_expression" {
+        if let Some(func) = node.child_by_field_name("function") {
+            let t = text(func, src).trim();
+            let last = t.rsplit("::").next().unwrap_or(t);
+            let last = last.rsplit('.').next().unwrap_or(last);
+            calls.insert(last.trim().to_string());
+        }
+    }
+    for i in 0..node.named_child_count() {
+        if let Some(child) = node.named_child(i as u32) {
+            collect_called_names(child, src, calls);
+        }
+    }
+}
+
+/// Only attributes such as `#[test]`, `#[tokio::test]`, `#[rstest]` mark a
+/// test; `#[cfg(test)]` enables test-only code and does not.
+fn is_test_attribute(attr: &str) -> bool {
+    let inner = attr
+        .trim()
+        .trim_start_matches("#[")
+        .trim_end_matches(']')
+        .trim();
+    let head = inner.split('(').next().unwrap_or(inner).trim();
+    let last = head.rsplit("::").next().unwrap_or(head).trim();
+    matches!(last, "test" | "rstest" | "quickcheck" | "proptest")
+}
+
+fn collect_tests(
+    node: Node<'_>,
+    src: &[u8],
+    helpers: &std::collections::BTreeSet<String>,
+    out: &mut Vec<TestFn>,
+) {
     for i in 0..node.named_child_count() {
         let Some(child) = node.named_child(i as u32) else {
             continue;
         };
         if child.kind() == "function_item" {
             let attrs = attributes(child, src);
-            let is_test = attrs.iter().any(|(_, a)| {
-                a.contains("test")
-                    || a.contains("rstest")
-                    || a.contains("quickcheck")
-                    || a.contains("proptest")
-            });
+            let is_test = attrs.iter().any(|(_, a)| is_test_attribute(a));
             if is_test {
                 let name = function_name(child, src);
                 let mut acc = Acc::default();
@@ -41,6 +134,21 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
                 }
                 if let Some(body) = child.child_by_field_name("body") {
                     collect(body, src, &mut acc);
+                }
+                // Mark calls to same-file assertion helpers so PAR001 knows
+                // the test asserts through them. The `assert_` prefix is the
+                // existing helper convention in `calls_assertion_helper`.
+                let helper_calls: Vec<String> = acc
+                    .calls
+                    .iter()
+                    .filter(|c| helpers.contains(&c.name))
+                    .map(|c| c.name.clone())
+                    .collect();
+                for name in helper_calls {
+                    acc.calls.push(Call {
+                        name: format!("assert_{name}"),
+                        line: 0,
+                    });
                 }
                 if has_should_panic {
                     acc.assertions.push(Assertion {
@@ -74,7 +182,7 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
                 });
             }
         }
-        collect_tests(child, src, out);
+        collect_tests(child, src, helpers, out);
     }
 }
 

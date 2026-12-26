@@ -375,22 +375,33 @@ pub fn par009_deleted_or_weakened(
     file: &Path,
     old_tests: &[TestFn],
     new_tests: &[TestFn],
+    moved_tests: &std::collections::HashSet<String>,
     source_lines: &[String],
 ) -> Vec<Finding> {
     let file_str = file.to_string_lossy().replace('\\', "/");
     let mut out = Vec::new();
-    // A test at the same position counts as a rename, not a removal.
-    let added: Vec<&TestFn> = new_tests
+    // Dynamic test names ("<anonymous at line:col>") cannot be matched across
+    // revisions; skip them instead of reporting phantom removals.
+    let old_tests: Vec<&TestFn> = old_tests
         .iter()
-        .filter(|n| !old_tests.iter().any(|o| o.name == n.name))
+        .filter(|t| !t.name.starts_with("<anonymous"))
         .collect();
+    // A test at the same position or with a similar name counts as a rename,
+    // not a removal. Check all new tests, not only added names: an old test
+    // can be folded into a test whose name already existed.
     for old in old_tests {
         match new_tests.iter().find(|t| t.name == old.name) {
             None => {
-                let renamed = added
-                    .iter()
-                    .any(|n| n.start_line.abs_diff(old.start_line) <= 1);
-                if !renamed {
+                // A similar name counts as a rename, not a removal. Position
+                // alone is not enough: a different test can take the old slot,
+                // so a same-position rename also needs a shared keyword.
+                let renamed = new_tests.iter().any(|n| {
+                    let sim = name_similarity(&old.name, &n.name);
+                    sim >= 0.6 || (sim > 0.0 && n.start_line.abs_diff(old.start_line) <= 1)
+                });
+                // A test that now exists in another changed test file was
+                // moved (for example a file split), not removed.
+                if !renamed && !moved_tests.contains(&old.name) {
                     out.push(Finding {
                         rule: "PAR009".into(),
                         severity: Severity::Warning,
@@ -452,6 +463,44 @@ fn par010(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
         ),
         "call the real implementation and assert its observable output or state".into(),
     ));
+}
+
+/// Token overlap (Jaccard) between two test names, ignoring filler words.
+fn name_similarity(a: &str, b: &str) -> f64 {
+    fn tokens(s: &str) -> std::collections::BTreeSet<String> {
+        // Ignore describe/suite prefixes: only the test's own name identifies it.
+        let s = s.rsplit(" > ").next().unwrap_or(s);
+        s.to_ascii_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.len() > 2)
+            .filter(|w| {
+                !matches!(
+                    *w,
+                    "the"
+                        | "and"
+                        | "for"
+                        | "with"
+                        | "from"
+                        | "that"
+                        | "this"
+                        | "are"
+                        | "not"
+                        | "does"
+                        | "test"
+                        | "tests"
+                )
+            })
+            .map(|w| w.to_string())
+            .collect()
+    }
+    let ta = tokens(a);
+    let tb = tokens(b);
+    if ta.is_empty() || tb.is_empty() {
+        return 0.0;
+    }
+    let inter = ta.intersection(&tb).count() as f64;
+    let union = ta.union(&tb).count() as f64;
+    inter / union
 }
 
 /// Check for an inline `parrot-ignore` comment on the finding's line or the
@@ -533,6 +582,48 @@ mod tests {
         );
         assert_eq!(inline_suppression(&lines, 4), Some(vec![]));
         assert_eq!(inline_suppression(&lines, 3), Some(vec![]));
+    }
+
+    fn test_fn(name: &str, start_line: usize, assertions: usize) -> TestFn {
+        TestFn {
+            name: name.into(),
+            start_line,
+            end_line: start_line + 3,
+            assertions: (0..assertions)
+                .map(|i| Assertion {
+                    kind: AssertionKind::Equality,
+                    matcher: "is".into(),
+                    line: start_line + 1 + i,
+                    expected: Some("1".into()),
+                    expected_raw: Some("1".into()),
+                })
+                .collect(),
+            calls: vec![],
+            mocks: vec![],
+            catch_only: false,
+            snapshot_lines: vec![],
+            tautology_lines: vec![],
+            swallowed_assertion_lines: vec![],
+            skip_directives: vec![],
+        }
+    }
+
+    #[test]
+    fn par009_skips_anonymous_and_renamed_tests() {
+        let old = vec![
+            test_fn("<anonymous at 10:3>", 12, 1),
+            test_fn("rejects expired tokens", 20, 1),
+            test_fn("really removed test", 30, 1),
+        ];
+        let new = vec![
+            test_fn("rejects expired access tokens", 50, 1),
+            test_fn("unrelated new test", 70, 1),
+        ];
+        let moved = std::collections::HashSet::new();
+        let findings =
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].message.contains("really removed test"));
     }
 
     #[test]
