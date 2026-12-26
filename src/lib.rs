@@ -3,6 +3,7 @@
 
 pub mod ast;
 pub mod baseline;
+pub mod cache;
 pub mod config;
 pub mod git;
 pub mod mutator;
@@ -13,6 +14,7 @@ pub mod runner;
 use anyhow::Result;
 use ast::{FunctionSpan, Language, ParsedFile, TestFn};
 use baseline::{Baseline, BASELINE_VERSION};
+use cache::Cache;
 use config::{Config, RuleSetting};
 use git::{DiffMode, FileDiff, Repo};
 use mutator::Mutant;
@@ -37,6 +39,8 @@ pub struct Options {
     pub baseline: Option<PathBuf>,
     pub write_baseline: Option<PathBuf>,
     pub config: Option<PathBuf>,
+    pub no_cache: bool,
+    pub no_test_selection: bool,
 }
 
 struct FileAnalysis {
@@ -57,6 +61,8 @@ pub fn run(options: Options) -> Result<Report> {
         .or(config.timeout_multiplier)
         .unwrap_or(3.0);
     let jobs_option = options.jobs.or(config.jobs);
+    let use_cache = !options.no_cache && config.cache.unwrap_or(true) && !options.dry_run;
+    let use_test_selection = !options.no_test_selection && config.test_selection.unwrap_or(true);
     let fail_on = if options.fail_on_survivors {
         FailOn::Survivors
     } else {
@@ -359,10 +365,15 @@ pub fn run(options: Options) -> Result<Report> {
 
     let mut mutation: Vec<RunOutcome> = Vec::new();
     let mut baseline_failed = false;
+    let mut cache = if use_cache {
+        Some(Cache::load(&repo.root))
+    } else {
+        None
+    };
     if !options.dry_run {
         for (language, group) in by_language {
             let project = Project::detect(&repo.root, language);
-            let scope_files: Vec<PathBuf> = test_files
+            let mut scope_files: Vec<PathBuf> = test_files
                 .iter()
                 .filter(|p| {
                     Language::from_path(p)
@@ -371,6 +382,20 @@ pub fn run(options: Options) -> Result<Report> {
                 })
                 .cloned()
                 .collect();
+            // Test selection: tests that call a changed function join the
+            // scope even when no test file was touched. Changed test files
+            // stay in scope too (union).
+            if use_test_selection && language != Language::Rust {
+                let changed_names: std::collections::BTreeSet<String> =
+                    group.iter().map(|m| m.function.clone()).collect();
+                let names: Vec<String> = changed_names.into_iter().collect();
+                for path in select_tests_by_call(&repo, new_rev.as_deref(), language, &names) {
+                    if !scope_files.contains(&path) {
+                        scope_files.push(path);
+                    }
+                }
+                scope_files.sort();
+            }
             let (filter, target) = if language == Language::Rust {
                 rust_scope(&scope_files)
             } else {
@@ -381,6 +406,7 @@ pub fn run(options: Options) -> Result<Report> {
                 filter,
                 target: target.clone(),
             };
+            let scope_key = scope_fingerprint(&repo, new_rev.as_deref(), &scope);
             let group_sources: HashMap<PathBuf, String> = sources
                 .iter()
                 .filter(|(p, _)| group.iter().any(|m| &m.path == *p))
@@ -408,6 +434,8 @@ pub fn run(options: Options) -> Result<Report> {
                 &group,
                 &scope,
                 &group_sources,
+                &scope_key,
+                cache.as_mut(),
             ) {
                 Ok(outcome) => {
                     if !outcome.baseline.ok {
@@ -421,6 +449,14 @@ pub fn run(options: Options) -> Result<Report> {
                     }
                     baseline_failed = true;
                 }
+            }
+        }
+    }
+
+    if let Some(c) = &cache {
+        if let Err(e) = c.save(&repo.root) {
+            if !options.quiet {
+                eprintln!("parrot: could not save mutation cache: {e:#}");
             }
         }
     }
@@ -519,6 +555,11 @@ pub fn run(options: Options) -> Result<Report> {
         *by_rule.entry(f.rule.clone()).or_default() += 1;
     }
 
+    let cached = mutation
+        .iter()
+        .flat_map(|m| &m.results)
+        .filter(|r| r.cached)
+        .count();
     Ok(Report {
         version: env!("CARGO_PKG_VERSION").to_string(),
         mode: options.mode.label(),
@@ -543,8 +584,82 @@ pub fn run(options: Options) -> Result<Report> {
             baseline_failed,
             suppressed_findings,
             suppressed_survivors,
+            cached,
         },
     })
+}
+
+/// Fingerprint of the test scope: runner selection plus the contents of every
+/// test file in scope. Any change to the tests invalidates cached results.
+fn scope_fingerprint(repo: &Repo, rev: Option<&str>, scope: &Scope) -> String {
+    let mut material = format!(
+        "{:?}|{:?}|{}",
+        scope.filter,
+        scope.target,
+        scope.files.len()
+    );
+    for path in &scope.files {
+        let content = match rev {
+            Some(rev) => repo.read_at(rev, path),
+            None => repo.read_worktree(path),
+        };
+        material.push('|');
+        material.push_str(&path.to_string_lossy());
+        material.push('|');
+        material.push_str(&cache::hash_str(content.as_deref().unwrap_or("")));
+    }
+    cache::hash_str(&material)
+}
+
+/// Find test files (JS/Python) that contain a test calling one of the changed
+/// functions. Used to narrow mutation runs when no test file was changed.
+fn select_tests_by_call(
+    repo: &Repo,
+    rev: Option<&str>,
+    language: Language,
+    function_names: &[String],
+) -> Vec<PathBuf> {
+    if function_names.is_empty() {
+        return Vec::new();
+    }
+    let candidates: Vec<PathBuf> = match rev {
+        Some(rev) => repo.list_files_at(rev),
+        None => repo.list_files(),
+    };
+    let mut selected = Vec::new();
+    let mut examined = 0usize;
+    for path in candidates {
+        if examined >= 400 {
+            break;
+        }
+        if !git::is_test_path(&path) {
+            continue;
+        }
+        let Some(file_language) = Language::from_path(&path) else {
+            continue;
+        };
+        if !file_language.shares_runner(language) {
+            continue;
+        }
+        examined += 1;
+        let source = match rev {
+            Some(rev) => repo.read_at(rev, &path),
+            None => repo.read_worktree(&path),
+        };
+        let Some(source) = source else { continue };
+        let Ok(parsed) = ParsedFile::parse(&source, file_language) else {
+            continue;
+        };
+        let calls_changed = parsed.extract_tests().iter().any(|t| {
+            t.calls
+                .iter()
+                .any(|c| function_names.iter().any(|n| n == &c.name))
+        });
+        if calls_changed {
+            selected.push(path);
+        }
+    }
+    selected
 }
 
 /// Base revision of the diff for PAR009 comparisons.

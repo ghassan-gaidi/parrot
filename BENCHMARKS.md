@@ -130,6 +130,35 @@ return-value replacements.
 - In-place fallback (only if copy creation fails) is protected by the same RAII
   registry; forcing that path was not tested end-to-end.
 
+## 6. 0.5.0 update: cache, test selection, and Jest (2026-12-26)
+
+Measured on a 2-vCPU Linux VM with the release binary, on the same
+`tests/fixtures/rust_mutation` diff as section 3 (`parrot` and `cargo-mutants`
+27.1.0 both ran from a cold fixture `target/`). These are single runs on a
+slower machine than section 3; they show the cache effect, not a league table.
+
+| Run | Mutants | Killed | Survived | Cached | Wall time |
+|---|---|---|---|---|---|
+| parrot 0.5.0, `--no-cache` (cold) | 6 | 4 | 2 | 0 | 5.15 s |
+| parrot 0.5.0, cache write (cold) | 6 | 4 | 2 | 0 | 5.49 s |
+| parrot 0.5.0, cache hit | 6 | 4 | 2 | 6 | **1.53 s** |
+| cargo-mutants 27.1.0 `--in-diff` | 15 | 9 | 6 | n/a | 16.34 s |
+
+The cached run is 3.4x faster than the cold run; the remaining ~1.5 s is the
+baseline `cargo test` plus isolated copy setup, which always runs. Mutant
+results and statuses matched the uncached run exactly.
+
+Test selection (integration test `test_selection_scopes_unchanged_test_files_that_call_changed_code`):
+with only `src/calc.js` changed, the scope becomes `src/calc.test.js` (calls the
+changed `total`) and excludes `src/other.test.js`.
+
+Jest end-to-end (`tests/fixtures/jest`, Jest 29.7.0 installed locally): runner
+detected as `jest`, scope `src/calc.test.js`, baseline passed in 2.45 s, 3
+mutants ran in 8.35 s total: 2 killed (`MUT_GUARD_DELETE`, `MUT_COND_INVERT`),
+1 survived (`MUT_BOUNDARY`, `<` -> `<=` on `price < 0`). The boundary survivor
+is a true positive: the suite tests `-2` and `2` but never `0`. The integration
+test skips itself when the fixture's `node_modules` is not installed.
+
 ## Known limitations
 
 - **Range mode** materializes the right-hand revision with `git archive` and

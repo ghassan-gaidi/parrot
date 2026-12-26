@@ -1,6 +1,6 @@
 //! Deterministic terminal and JSON reporting.
 
-use crate::mutator::Mutant;
+use crate::mutator::{Mutant, Operator};
 use crate::rules::{Finding, Severity};
 use crate::runner::{MutantStatus, RunOutcome};
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,7 @@ pub struct Summary {
     pub baseline_failed: bool,
     pub suppressed_findings: usize,
     pub suppressed_survivors: usize,
+    pub cached: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -423,6 +424,10 @@ fn print_markdown(report: &Report) {
                 m.function,
                 m.description
             );
+            println!(
+                "  - hint: {}",
+                survivor_hint(m.operator, &result.passing_tests)
+            );
             if !result.passing_tests.is_empty() {
                 let shown = result.passing_tests.len().min(5);
                 println!(
@@ -460,6 +465,25 @@ fn print_markdown(report: &Report) {
     if report.static_findings.is_empty() && survivors.is_empty() && !report.summary.baseline_failed
     {
         println!("No findings.");
+    }
+}
+
+/// One-line explanation of why a mutant probably survived, based on its
+/// operator and the tests that passed while it was applied.
+fn survivor_hint(operator: Operator, passing_tests: &[String]) -> String {
+    let base = match operator {
+        Operator::GuardDelete => "no test exercises the early-return path this guard protects",
+        Operator::Boundary => "no test checks values at and around this boundary (try x-1, x, x+1)",
+        Operator::CondInvert => "no test exercises both outcomes of this condition",
+        Operator::ReturnZero => "no test asserts the value this function returns",
+        Operator::Arith => "no test pins the numeric result of this computation",
+        Operator::BoolFlip => "no test asserts behavior when this flag has the opposite value",
+        Operator::EmptyString => "no test asserts the content of the returned string",
+    };
+    if passing_tests.len() == 1 {
+        format!("{base} (the whole suite passed: {})", passing_tests[0])
+    } else {
+        base.to_string()
     }
 }
 
@@ -587,6 +611,10 @@ fn print_text(report: &Report) {
                     m.function
                 );
                 println!("    {}", m.description);
+                println!(
+                    "    hint: {}",
+                    survivor_hint(m.operator, &result.passing_tests)
+                );
                 for line in m.diff().lines() {
                     println!("    {line}");
                 }
@@ -614,13 +642,14 @@ fn print_text(report: &Report) {
     }
     println!();
     println!(
-        "summary: {} finding(s), {} mutant(s) — {} killed, {} survived, {} timed out, {} skipped, {}ms",
+        "summary: {} finding(s), {} mutant(s) — {} killed, {} survived, {} timed out, {} skipped, {} cached, {}ms",
         report.summary.findings,
         report.summary.mutants,
         report.summary.killed,
         report.summary.survived,
         report.summary.timed_out,
         report.summary.skipped,
+        report.summary.cached,
         report.duration_ms
     );
     let suppressed = report.summary.suppressed_findings + report.summary.suppressed_survivors;

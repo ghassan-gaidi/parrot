@@ -252,6 +252,8 @@ fn bench_end_to_end(samples: &[Sample]) {
         baseline: None,
         write_baseline: None,
         config: None,
+        no_cache: true,
+        no_test_selection: false,
     };
     let mut times = Vec::new();
     let mut report: Option<Report> = None;
@@ -348,6 +350,8 @@ fn bench_mutation() {
         baseline: None,
         write_baseline: None,
         config: None,
+        no_cache: true,
+        no_test_selection: false,
     };
     let started = Instant::now();
     let result = parrot::run(options);

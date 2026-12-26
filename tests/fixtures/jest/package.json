@@ -1,0 +1,8 @@
+{
+  "name": "jest-fixture-tools",
+  "version": "1.0.0",
+  "private": true,
+  "devDependencies": {
+    "jest": "29.7.0"
+  }
+}

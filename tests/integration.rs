@@ -53,7 +53,11 @@ fn copy_tree(src: &Path, dst: &Path) {
     fs::create_dir_all(dst).unwrap();
     for entry in fs::read_dir(src).unwrap() {
         let entry = entry.unwrap();
-        let target = dst.join(entry.file_name());
+        let name = entry.file_name();
+        if name == "node_modules" || name == "target" || name == ".git" || name == ".parrot" {
+            continue;
+        }
+        let target = dst.join(name);
         if entry.file_type().unwrap().is_dir() {
             copy_tree(&entry.path(), &target);
         } else {
@@ -557,6 +561,98 @@ fn par011_is_off_by_default_and_reports_production_only_changes_when_enabled() {
     let found = findings_for_rule(&v, "PAR011");
     assert_eq!(found.len(), 1, "{v}");
     assert!(found[0]["message"].as_str().unwrap().contains("value"));
+}
+
+#[test]
+fn mutation_cache_reuses_results_on_repeat_run() {
+    let repo = Repo::staged("rust_mutation", false);
+    let args = ["check", "--format", "json", "--max-mutants", "2"];
+    let first = repo.run(&args);
+    assert_eq!(first.status.code(), Some(0));
+    let v1 = json(&first);
+    assert_eq!(v1["summary"]["cached"], 0);
+    let mutants = v1["summary"]["mutants"].as_u64().unwrap();
+    assert!(mutants >= 1, "{v1}");
+    assert!(
+        repo.path().join(".parrot/cache.json").exists(),
+        "cache file was not written"
+    );
+
+    let second = repo.run(&args);
+    assert_eq!(second.status.code(), Some(0));
+    let v2 = json(&second);
+    assert_eq!(v2["summary"]["cached"], mutants, "{v2}");
+    let first_results = v1["mutation"][0]["results"].as_array().unwrap();
+    let second_results = v2["mutation"][0]["results"].as_array().unwrap();
+    assert_eq!(first_results.len(), second_results.len());
+    for (a, b) in first_results.iter().zip(second_results) {
+        assert_eq!(a["status"], b["status"]);
+        assert_eq!(b["cached"], true);
+    }
+
+    let nocache = repo.run(&[
+        "check",
+        "--format",
+        "json",
+        "--max-mutants",
+        "2",
+        "--no-cache",
+    ]);
+    let v3 = json(&nocache);
+    assert_eq!(v3["summary"]["cached"], 0);
+}
+
+#[test]
+fn test_selection_scopes_unchanged_test_files_that_call_changed_code() {
+    let repo = Repo::staged("selection", true);
+    let out = repo.run(&[
+        "diff",
+        "HEAD~1..HEAD",
+        "--max-mutants",
+        "1",
+        "--report-only",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v = json(&out);
+    let scope = v["mutation"][0]["scope"].to_string();
+    assert!(scope.contains("src/calc.test.js"), "scope: {scope}");
+    assert!(
+        !scope.contains("src/other.test.js"),
+        "unrelated test was selected: {scope}"
+    );
+}
+
+#[test]
+fn jest_fixture_runs_end_to_end_when_jest_is_installed() {
+    let fixture = Path::new(FIXTURES).join("jest");
+    let modules = fixture.join("node_modules");
+    if !modules.join(".bin/jest").exists() {
+        eprintln!("skipping jest end-to-end test: fixture node_modules not installed");
+        return;
+    }
+    let repo = Repo::staged("jest", false);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&modules, repo.path().join("node_modules")).unwrap();
+    let out = repo.run(&[
+        "check",
+        "--max-mutants",
+        "3",
+        "--no-cache",
+        "--format",
+        "json",
+    ]);
+    let v = json(&out);
+    assert_eq!(v["mutation"][0]["runner"], "jest", "{v}");
+    assert_eq!(v["summary"]["baseline_failed"], false, "{v}");
+    assert!(v["summary"]["mutants"].as_u64().unwrap() >= 1, "{v}");
+    assert!(v["summary"]["killed"].as_u64().unwrap() >= 1, "{v}");
 }
 
 #[test]

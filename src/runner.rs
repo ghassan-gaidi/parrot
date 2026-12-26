@@ -804,6 +804,15 @@ impl MutantStatus {
             MutantStatus::Skipped => "SKIPPED",
         }
     }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "KILLED" => Some(MutantStatus::Killed),
+            "SURVIVED" => Some(MutantStatus::Survived),
+            "TIMED_OUT" => Some(MutantStatus::TimedOut),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -814,6 +823,9 @@ pub struct MutantResult {
     pub passing_tests: Vec<String>,
     pub failing_tests: Vec<String>,
     pub output_tail: String,
+    /// True when the result came from the incremental cache.
+    #[serde(default)]
+    pub cached: bool,
     #[serde(skip)]
     pub seq: usize,
 }
@@ -844,6 +856,8 @@ pub struct RunnerOptions {
     pub quiet: bool,
 }
 
+use crate::cache::{self, Cache, CacheEntry};
+
 pub struct Runner {
     project: Project,
     options: RunnerOptions,
@@ -858,6 +872,7 @@ impl Runner {
     ///
     /// `sources` maps repo-relative paths to the exact file contents the
     /// mutants were generated from.
+    #[allow(clippy::too_many_arguments)]
     pub fn run(
         &self,
         repo_root: &Path,
@@ -865,6 +880,8 @@ impl Runner {
         mutants: &[Mutant],
         scope: &Scope,
         sources: &HashMap<PathBuf, String>,
+        scope_key: &str,
+        cache: Option<&mut Cache>,
     ) -> Result<RunOutcome> {
         // Range mode must test the right-hand revision, not the working tree.
         // Materialize that revision once; gitignored dependency/build dirs are
@@ -919,6 +936,7 @@ impl Runner {
                     passing_tests: Vec::new(),
                     failing_tests: Vec::new(),
                     output_tail: reason.clone(),
+                    cached: false,
                     seq,
                 })
                 .collect();
@@ -978,6 +996,7 @@ impl Runner {
                     passing_tests: Vec::new(),
                     failing_tests: Vec::new(),
                     output_tail: "baseline tests failed; mutation skipped".into(),
+                    cached: false,
                     seq,
                 })
                 .collect();
@@ -994,19 +1013,89 @@ impl Runner {
             ((baseline.duration_ms as f64 * self.options.timeout_multiplier).max(1000.0)) as u64,
         );
 
-        let results = if isolated {
-            self.run_isolated(
-                &project,
-                mutants,
-                scope,
-                sources,
-                &mut copies,
-                timeout,
-                workers,
-            )?
-        } else {
-            self.run_in_place(&project, &base_root, mutants, scope, sources, timeout)?
-        };
+        // Incremental cache: reuse stored results for unchanged mutants and
+        // execute only the misses.
+        let mut combined: Vec<MutantResult> = Vec::new();
+        let mut live: Vec<Mutant> = Vec::new();
+        let mut live_orig_seq: Vec<usize> = Vec::new();
+        for (seq, mutant) in mutants.iter().enumerate() {
+            let source = sources.get(&mutant.path).map(String::as_str).unwrap_or("");
+            if let Some(cache_ref) = cache.as_deref() {
+                let key = cache::mutant_key(mutant, project.language, source, scope_key);
+                if let Some(entry) = cache_ref.get(&key) {
+                    if let Some(status) = MutantStatus::parse(&entry.status) {
+                        if !self.options.quiet {
+                            eprintln!(
+                                "  [{seq}] {} {} (cached) {}:{}",
+                                status.as_str(),
+                                mutant.operator.as_str(),
+                                mutant.file,
+                                mutant.line
+                            );
+                        }
+                        combined.push(MutantResult {
+                            mutant: mutant.clone(),
+                            status,
+                            duration_ms: entry.duration_ms,
+                            passing_tests: entry.passing_tests.clone(),
+                            failing_tests: entry.failing_tests.clone(),
+                            output_tail: entry.output_tail.clone(),
+                            cached: true,
+                            seq,
+                        });
+                        continue;
+                    }
+                }
+            }
+            live.push(mutant.clone());
+            live_orig_seq.push(seq);
+        }
+
+        if !live.is_empty() {
+            let mut ran = if isolated {
+                self.run_isolated(
+                    &project,
+                    &live,
+                    scope,
+                    sources,
+                    &mut copies,
+                    timeout,
+                    workers,
+                )?
+            } else {
+                self.run_in_place(&project, &base_root, &live, scope, sources, timeout)?
+            };
+            if let Some(cache_ref) = cache {
+                for result in &mut ran {
+                    let original_seq = live_orig_seq.get(result.seq).copied().unwrap_or(result.seq);
+                    result.seq = original_seq;
+                    if !matches!(
+                        result.status,
+                        MutantStatus::Skipped | MutantStatus::BaselineFailed
+                    ) {
+                        let source = sources
+                            .get(&result.mutant.path)
+                            .map(String::as_str)
+                            .unwrap_or("");
+                        let key =
+                            cache::mutant_key(&result.mutant, project.language, source, scope_key);
+                        cache_ref.insert(
+                            key,
+                            CacheEntry {
+                                status: result.status.as_str().to_string(),
+                                duration_ms: result.duration_ms,
+                                passing_tests: result.passing_tests.clone(),
+                                failing_tests: result.failing_tests.clone(),
+                                output_tail: result.output_tail.clone(),
+                            },
+                        );
+                    }
+                }
+            }
+            combined.extend(ran);
+        }
+        combined.sort_by_key(|r| r.seq);
+        let results = combined;
 
         Ok(RunOutcome {
             runner: project.kind,
@@ -1164,6 +1253,7 @@ impl Runner {
                 passing_tests: Vec::new(),
                 failing_tests: Vec::new(),
                 output_tail: format!("failed to apply mutant: {e}"),
+                cached: false,
                 seq,
             };
         }
@@ -1184,6 +1274,7 @@ impl Runner {
                     passing_tests: Vec::new(),
                     failing_tests: Vec::new(),
                     output_tail: format!("failed to run tests: {e}"),
+                    cached: false,
                     seq,
                 };
             }
@@ -1219,6 +1310,7 @@ impl Runner {
             passing_tests: passed,
             failing_tests: failing,
             output_tail: tail(&format!("{}{}", raw.stdout, raw.stderr), 4000),
+            cached: false,
             seq,
         }
     }

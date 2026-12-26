@@ -36,7 +36,7 @@ whether green tests actually protect the code you just changed.
 
 - **Audit the diff.** Static rules find hollow assertions, mock-only tests, and
   oracles that copy the implementation.
-- **Break the change.** Five mutation operators probe the changed behavior.
+- **Break the change.** Seven mutation operators probe the changed behavior.
 - **Show the evidence.** Findings and surviving mutants point to the exact line
   and the tests that missed it.
 
@@ -131,9 +131,12 @@ blocking gate. `--report-only` keeps the check green while you trial it.
 | `PAR011` | warning | Production changed with no test change. Off by default. |
 
 Mutation testing flips boundaries, neutralizes guards, inverts conditions,
-replaces return values, and swaps arithmetic. A mutant that survives is behavior
-your suite does not protect. Details: [rules](docs/RULES.md) and
-[mutation testing](docs/MUTATION.md).
+replaces return values, flips booleans, empties strings, and swaps arithmetic.
+A mutant that survives is behavior your suite does not protect. Results are
+cached in `.parrot/cache.json` (gitignored), so a repeated run on unchanged
+code only reruns the baseline. When no test file changed, tests that call the
+changed function are selected automatically. Details: [rules](docs/RULES.md)
+and [mutation testing](docs/MUTATION.md).
 
 ## Built for a developer workflow
 
@@ -173,6 +176,8 @@ Bring the dependencies you already use. Parrot does not install or replace them.
 | `--static-only` | Run static rules only. |
 | `--dry-run` | Print the mutant plan and run nothing. |
 | `--max-mutants N` | Cap mutation work. Default: `25`; `0` disables it. |
+| `--no-cache` | Ignore and skip the incremental mutation cache. |
+| `--no-test-selection` | Do not narrow scope to tests that call changed functions. |
 | `--fail-on-survivors` | Exit non-zero when any mutant survives. |
 | `--fail-on <policy>` | Exit `1` on `none`, `errors`, `findings` (default), or `survivors`. |
 | `--baseline <file>` | Accept findings and survivors recorded in a baseline file. |
@@ -193,6 +198,8 @@ No config is needed. When a repository has custom helpers or legacy debt, add
 fail_on = "errors"
 ignore_paths = ["vendor/**"]
 assertion_helpers = ["verify*"]
+cache = true            # incremental mutation cache (.parrot/cache.json)
+test_selection = true   # run only tests that call changed functions
 
 [rules]
 PAR002 = "off"
@@ -207,7 +214,7 @@ Accept one finding with a comment on the line or the line above it:
 
 | Document | Contents |
 |---|---|
-| [docs/RULES.md](docs/RULES.md) | PAR001–PAR005: triggers, examples, fixes. |
+| [docs/RULES.md](docs/RULES.md) | PAR001–PAR011: triggers, examples, fixes. |
 | [docs/MUTATION.md](docs/MUTATION.md) | Operators, isolation, timeouts, survivor workflow. |
 | [docs/CLI.md](docs/CLI.md) | Flags, ranges, exit codes, report formats, CI. |
 | [CHANGELOG.md](CHANGELOG.md) | Release history. |

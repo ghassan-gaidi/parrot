@@ -34,6 +34,10 @@ pub struct Config {
     pub timeout_multiplier: Option<f64>,
     pub jobs: Option<usize>,
     pub fail_on: Option<FailOn>,
+    /// Incremental mutation cache in `.parrot/cache.json` (default true).
+    pub cache: Option<bool>,
+    /// Call-based test selection for JS/Python (default true).
+    pub test_selection: Option<bool>,
 }
 
 impl Config {

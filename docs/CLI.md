@@ -21,7 +21,7 @@ the same options.
 | Option | Default | Description |
 |---|---|---|
 | `--format <format>` | `text` | `text`, `json`, `sarif`, `github`, or `markdown`. See [Report formats](#report-formats). |
-| `--static-only` | off | Run PAR001–PAR005 only; do not execute tests. |
+| `--static-only` | off | Run static rules only; do not execute tests. |
 | `--max-mutants <N>` | `25` | Cap the number of mutants. `0` disables mutation. |
 | `--timeout-multiplier <X>` | `3` | Per-mutant timeout = baseline × X, minimum 1s. Accepts 0.1–100. |
 | `--fail-on-survivors` | off | Exit `1` when any finding is reported or any mutant survives. Same as `--fail-on survivors`. |
@@ -33,6 +33,8 @@ the same options.
 | `--dry-run` | off | Print the capped mutant plan and run nothing. |
 | `--quiet` | off | Suppress progress on stderr. JSON and SARIF always imply quiet. |
 | `--report-only` | off | Always exit `0` when the run completes, even with findings or survivors. Errors still exit `2`. |
+| `--no-cache` | off | Ignore and do not write the incremental mutation cache. |
+| `--no-test-selection` | off | Do not narrow the scope to tests that call changed functions. |
 
 Options are global, so they work before or after the subcommand:
 
@@ -112,6 +114,11 @@ fail_on = "errors"
 max_mutants = 25
 timeout_multiplier = 3.0
 jobs = 4
+
+# Incremental mutation cache in .parrot/cache.json (add .parrot/ to .gitignore)
+cache = true
+# Select JS/Python tests that call changed functions when no test changed
+test_selection = true
 
 # Skip changed files and tests by glob. `*` stays in one path segment,
 # `**` crosses segments.
@@ -208,6 +215,7 @@ The shape below is abridged; comments are for readability only.
             "replacement": "/"
           },
           "status": "survived",
+          "cached": false,
           "duration_ms": 152,
           "passing_tests": ["tests/pricing.test.ts > keeps the discount bounded"],
           "failing_tests": [],
@@ -230,7 +238,8 @@ The shape below is abridged; comments are for readability only.
     "skipped": 0,
     "baseline_failed": false,
     "suppressed_findings": 0,
-    "suppressed_survivors": 0
+    "suppressed_survivors": 0,
+    "cached": 0
   }
 }
 ```
@@ -247,7 +256,7 @@ In a dry run, `planned_mutants` contains the plan and `mutation` is empty.
 |---|---|---|
 | `text` | Humans in a terminal. | Default. |
 | `json` | CI artifacts and scripts. | One report on stdout; progress stays on stderr. |
-| `sarif` | GitHub code scanning, SARIF viewers. | SARIF 2.1.0. Rules `PAR001`-`PAR005` plus `PAR-MUT` for surviving mutants. Stable `partialFingerprints.parrotFingerprint` for alert dedupe. |
+| `sarif` | GitHub code scanning, SARIF viewers. | SARIF 2.1.0. Rules `PAR001`-`PAR011` plus `PAR-MUT` for surviving mutants. Stable `partialFingerprints.parrotFingerprint` for alert dedupe. |
 | `github` | Inline annotations on a GitHub Actions step. | Workflow commands: `::error file=...,line=...,title=...::message` and `::warning`, plus a final `::notice` summary. |
 | `markdown` | Pull request comments and job summaries. | Summary, findings table, and surviving mutants with diffs. |
 

@@ -21,6 +21,10 @@ pub enum Operator {
     ReturnZero,
     #[serde(rename = "MUT_ARITH")]
     Arith,
+    #[serde(rename = "MUT_BOOL_FLIP")]
+    BoolFlip,
+    #[serde(rename = "MUT_EMPTY_STRING")]
+    EmptyString,
 }
 
 impl Operator {
@@ -31,6 +35,8 @@ impl Operator {
             Operator::CondInvert => "MUT_COND_INVERT",
             Operator::ReturnZero => "MUT_RETURN_ZERO",
             Operator::Arith => "MUT_ARITH",
+            Operator::BoolFlip => "MUT_BOOL_FLIP",
+            Operator::EmptyString => "MUT_EMPTY_STRING",
         }
     }
 
@@ -41,6 +47,8 @@ impl Operator {
             Operator::CondInvert => 2,
             Operator::Arith => 3,
             Operator::ReturnZero => 4,
+            Operator::BoolFlip => 5,
+            Operator::EmptyString => 6,
         }
     }
 }
@@ -140,6 +148,11 @@ pub fn generate(
     mutants.dedup_by(|a, b| {
         a.start_byte == b.start_byte && a.end_byte == b.end_byte && a.replacement == b.replacement
     });
+    // Only keep mutants whose mutated file still parses. This drops provable
+    // no-ops like turning a token into invalid syntax, which would otherwise
+    // show up as trivially "killed" by every test run.
+    let source = file.source.clone();
+    mutants.retain(|m| ParsedFile::parse(&m.apply(&source), file.language).is_ok());
     mutants
 }
 
@@ -208,6 +221,7 @@ impl Gen<'_> {
                 "binary_expression" | "binary_operator" | "boolean_operator" => {
                     self.binary(node, kind);
                 }
+                "true" | "false" | "boolean_literal" => self.boolean(node),
                 "comparison_operator" => self.comparison(node),
                 "if_statement" | "if_expression" => self.if_node(node),
                 "return_statement" | "return_expression" => self.return_node(node),
@@ -350,13 +364,40 @@ impl Gen<'_> {
         );
     }
 
+    fn boolean(&mut self, node: Node<'_>) {
+        let raw = ast::text(node, self.src()).trim();
+        let replacement = match raw {
+            "true" => "false",
+            "false" => "true",
+            _ => return,
+        };
+        self.push(
+            node,
+            Operator::BoolFlip,
+            (node.start_byte(), node.end_byte()),
+            raw.to_string(),
+            replacement.to_string(),
+            format!("boolean: `{raw}` becomes `{replacement}`"),
+        );
+    }
+
     fn return_node(&mut self, node: Node<'_>) {
         let Some(arg) = node.named_child(0) else {
             return;
         };
-        let original = ast::text(arg, self.src()).trim();
+        let original = ast::text(arg, self.src()).trim().to_string();
+        if is_string_literal(&original) {
+            self.push(
+                node,
+                Operator::EmptyString,
+                (arg.start_byte(), arg.end_byte()),
+                original.clone(),
+                "\"\"".into(),
+                "string: replace return value with an empty string".into(),
+            );
+        }
         if matches!(
-            original,
+            original.as_str(),
             "0" | "0.0"
                 | "\"\""
                 | "''"
@@ -379,7 +420,7 @@ impl Gen<'_> {
             node,
             Operator::ReturnZero,
             (arg.start_byte(), arg.end_byte()),
-            ast::text(arg, self.src()).trim().to_string(),
+            original.clone(),
             replacement.to_string(),
             format!("return: replace return value with `{replacement}`"),
         );
@@ -390,6 +431,18 @@ impl Gen<'_> {
             return;
         };
         if body.kind() == "statement_block" {
+            return;
+        }
+        let original = ast::text(body, self.src()).trim();
+        if is_string_literal(original) {
+            self.push(
+                node,
+                Operator::EmptyString,
+                (body.start_byte(), body.end_byte()),
+                original.to_string(),
+                "\"\"".into(),
+                "string: replace arrow return value with an empty string".into(),
+            );
             return;
         }
         self.push(
@@ -457,6 +510,14 @@ impl Gen<'_> {
             "arithmetic: constant 1 becomes 0".into(),
         );
     }
+}
+
+fn is_string_literal(text: &str) -> bool {
+    let t = text.trim();
+    t.len() >= 2
+        && ((t.starts_with('"') && t.ends_with('"'))
+            || (t.starts_with('\'') && t.ends_with('\''))
+            || (t.starts_with('`') && t.ends_with('`')))
 }
 
 #[cfg(test)]
@@ -540,6 +601,19 @@ mod tests {
         assert!(diff.contains("@@ line 12 (expression) @@"), "{diff}");
         assert!(diff.contains("-{\n-  then(cb) {}\n-}"), "{diff}");
         assert!(diff.contains("+undefined"), "{diff}");
+    }
+
+    #[test]
+    fn boolean_and_empty_string_operators() {
+        let src = "function label(ok: boolean) {\n  if (ok === true) { return \"gold\"; }\n  return \"basic\";\n}\n";
+        let mutants = generate_for(src, Language::TypeScript, &[2, 3]);
+        assert!(mutants.iter().any(|m| m.operator == Operator::BoolFlip));
+        let empty: Vec<_> = mutants
+            .iter()
+            .filter(|m| m.operator == Operator::EmptyString)
+            .collect();
+        assert_eq!(empty.len(), 2, "{mutants:?}");
+        assert!(empty.iter().all(|m| m.replacement == "\"\""));
     }
 
     #[test]

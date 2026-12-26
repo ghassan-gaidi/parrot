@@ -73,6 +73,14 @@ struct Cli {
     /// Always exit 0 when the run completes, even with findings or survivors
     #[arg(long, global = true)]
     report_only: bool,
+
+    /// Disable the incremental mutation cache (.parrot/cache.json)
+    #[arg(long, global = true)]
+    no_cache: bool,
+
+    /// Disable call-based test selection (run every test file in scope)
+    #[arg(long, global = true)]
+    no_test_selection: bool,
 }
 
 #[derive(Subcommand)]
@@ -127,6 +135,8 @@ fn main() {
         baseline: cli.baseline,
         write_baseline: cli.write_baseline,
         config: cli.config,
+        no_cache: cli.no_cache,
+        no_test_selection: cli.no_test_selection,
     };
 
     match parrot::run(options) {

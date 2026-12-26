@@ -11,6 +11,8 @@ whether the suite noticed.
 - Only **operators and literals on added lines** — unchanged code is untouched.
 - Test files are excluded from mutation generation.
 - Duplicate mutants (same file, byte range, replacement) are removed.
+- Mutants that make the file fail to parse are dropped, so invalid-syntax
+  no-ops cannot show up as trivially killed.
 - The plan is sorted by operator priority, file, position, and replacement, then
   capped by `--max-mutants` (default `25`). IDs are assigned as `M001`, `M002`, …
 
@@ -26,6 +28,8 @@ whole-repository mutation tools.
 | `MUT_COND_INVERT` | Negates an `if` condition and flips boolean AND/OR operators. | `if (a && b)` → `if (!(a && b))` |
 | `MUT_RETURN_ZERO` | Replaces a return value or implicit return with a neutral value: `undefined`, `None`, or `Default::default()`. | `return price * qty` → `return undefined` |
 | `MUT_ARITH` | Swaps `+`↔`-`, `*`↔`/`; turns a constant `1` into `0`. | `subtotal + tax` → `subtotal - tax` |
+| `MUT_BOOL_FLIP` | Flips boolean literals `true`↔`false`. | `if (ok === true)` → `if (ok === false)` |
+| `MUT_EMPTY_STRING` | Replaces a returned string literal with `""`. | `return "gold"` → `return ""` |
 
 Already-neutral returns (`0`, `None`, `null`, `false`, `()`, …) and already-zero
 literals are not mutated. Rust tail expressions and concise arrow-function
@@ -47,6 +51,23 @@ killed with its children.
 Rust runs serially to reuse one incremental `target/` directory. JavaScript and
 Python use up to `--jobs` workers (default: available CPUs, capped at 4).
 
+## Speed: test selection and caching
+
+**Test selection.** When no test file changed, JavaScript and Python runs scan
+unchanged test files for tests that call a changed production function and
+scope the run to those files (changed test files stay in scope too). The
+search is capped at 400 candidate test files per run. Disable with
+`--no-test-selection` or `test_selection = false` in `.parrot.toml`.
+
+**Incremental cache.** Each mutant result is stored in `.parrot/cache.json`
+(add `.parrot/` to `.gitignore`) under a key built from the language, file,
+byte range, operator, replacement, a hash of the mutated file's source, and a
+fingerprint of the test scope (runner selection plus every in-scope test file's
+content). A repeated run on unchanged code reuses the stored status and
+passing tests without rerunning the mutant; the baseline still runs once.
+Disable with `--no-cache` or `cache = false`. The cache is local and safe to
+delete at any time.
+
 ## Statuses
 
 | Status | Meaning |
@@ -60,8 +81,11 @@ Python use up to `--jobs` workers (default: available CPUs, capped at 4).
 Text reports show these statuses in uppercase. JSON uses lowercase values:
 `killed`, `survived`, `timed_out`, `skipped`, and `baseline_failed`.
 
-Text reports show the surviving mutant's diff and the passing test names, which
-are the fastest clue about which test should have caught it.
+Text and Markdown reports show the surviving mutant's diff, a one-line hint
+for its operator (for example "no test checks values at and around this
+boundary"), and the passing test names, which are the fastest clue about which
+test should have caught it. JSON results include `"cached": true` for entries
+reused from the cache, and `summary.cached` counts them.
 
 ## Dry run
 

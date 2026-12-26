@@ -13,6 +13,25 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - Made an integration test independent of CRLF line endings so it passes on
   Windows.
 
+## [0.5.0] - 2026-12-26
+
+### Added
+
+- Incremental mutation cache in `.parrot/cache.json`: results are keyed by
+  language, file, byte range, operator, replacement, source hash, and test
+  scope fingerprint. Repeated runs reuse results and report `cached` in JSON.
+  Disable with `--no-cache` or `cache = false` in `.parrot.toml`.
+- Call-based test selection for JavaScript and Python: when no test file
+  changed, unchanged test files that call a changed production function are
+  selected automatically (merged with changed test files). Disable with
+  `--no-test-selection` or `test_selection = false`.
+- New mutation operators `MUT_BOOL_FLIP` (`true` ↔ `false`) and
+  `MUT_EMPTY_STRING` (returned string literal becomes `""`).
+- Mutants whose mutated source no longer parses are dropped from the plan.
+- Survivor hints: text and Markdown reports explain why each surviving mutant
+  probably passed, based on its operator.
+- Jest fixture and end-to-end integration test; `summary.cached` in JSON.
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

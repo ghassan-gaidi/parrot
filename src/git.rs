@@ -245,6 +245,17 @@ impl Repo {
             .collect()
     }
 
+    /// Tracked and untracked-but-not-ignored files in the working tree.
+    pub fn list_files(&self) -> Vec<PathBuf> {
+        let Ok(out) = self.git(&["ls-files", "-co", "--exclude-standard", "-z"]) else {
+            return Vec::new();
+        };
+        out.split(|b| *b == 0)
+            .filter(|raw| !raw.is_empty())
+            .map(|raw| PathBuf::from(String::from_utf8_lossy(raw).to_string()))
+            .collect()
+    }
+
     pub fn read_head(&self, path: &Path) -> Option<String> {
         self.read_at("HEAD", path)
     }
