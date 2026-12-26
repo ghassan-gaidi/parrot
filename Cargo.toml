@@ -1,6 +1,6 @@
 [package]
 name = "parrot-audit"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Diff-scoped AST linting and mutation testing for parroted AI-generated tests"
@@ -30,6 +30,7 @@ rayon = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
+toml = "0.8"
 tree-sitter = "0.27"
 tree-sitter-javascript = "0.25"
 tree-sitter-python = "0.25"

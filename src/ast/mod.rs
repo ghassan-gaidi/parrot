@@ -297,16 +297,21 @@ impl TestFn {
     /// `assertSnapshot(...)`, `assert_valid()`)? These are assertions whose
     /// body the static pass cannot see, so PAR001 must not report "no
     /// assertion" when one is present.
-    pub fn calls_assertion_helper(&self) -> bool {
+    pub fn calls_assertion_helper(&self, extra: &[String]) -> bool {
         self.calls.iter().any(|c| {
             let last = c.name.rsplit('.').next().unwrap_or(c.name.as_str());
             if last.starts_with("assert_") {
                 return true;
             }
-            last.strip_prefix("assert")
+            let builtin = last
+                .strip_prefix("assert")
                 .and_then(|rest| rest.chars().next())
                 .map(|c| c.is_ascii_uppercase())
-                .unwrap_or(false)
+                .unwrap_or(false);
+            builtin
+                || extra.iter().any(|p| {
+                    crate::config::glob_match(p, last) || crate::config::glob_match(p, &c.name)
+                })
         })
     }
 
@@ -674,13 +679,16 @@ mod tests {
             name: "assert_output".into(),
             line: 2,
         });
-        assert!(test.calls_assertion_helper());
+        assert!(test.calls_assertion_helper(&[]));
         test.calls[0].name = "assertSameSnapshot".into();
-        assert!(test.calls_assertion_helper());
+        assert!(test.calls_assertion_helper(&[]));
         test.calls[0].name = "assertionHelperThatIsNotAnAssert".into();
-        assert!(!test.calls_assertion_helper());
+        assert!(!test.calls_assertion_helper(&[]));
         test.calls[0].name = "compute".into();
-        assert!(!test.calls_assertion_helper());
+        assert!(!test.calls_assertion_helper(&[]));
+        test.calls[0].name = "verifyOutput".into();
+        assert!(!test.calls_assertion_helper(&[]));
+        assert!(test.calls_assertion_helper(&["verify*".to_string()]));
     }
 
     #[test]

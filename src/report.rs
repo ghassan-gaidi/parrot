@@ -3,8 +3,22 @@
 use crate::mutator::Mutant;
 use crate::rules::{Finding, Severity};
 use crate::runner::{MutantStatus, RunOutcome};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+
+/// Exit-code policy for a completed run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum FailOn {
+    /// Never fail on findings or survivors (baseline failures still exit 3).
+    None,
+    /// Fail only when a finding has error severity.
+    Errors,
+    /// Fail when any static finding is present (the default).
+    Findings,
+    /// Fail on any static finding or surviving mutant.
+    Survivors,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum Format {
@@ -32,6 +46,8 @@ pub struct Summary {
     pub timed_out: usize,
     pub skipped: usize,
     pub baseline_failed: bool,
+    pub suppressed_findings: usize,
+    pub suppressed_survivors: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -47,21 +63,43 @@ pub struct Report {
     pub dry_run: bool,
     pub static_only: bool,
     pub planned_mutants: Vec<Mutant>,
+    pub fail_on: FailOn,
     pub summary: Summary,
 }
 
 impl Report {
-    pub fn exit_code(&self, fail_on_survivors: bool) -> i32 {
+    pub fn exit_code(&self) -> i32 {
         if self.summary.baseline_failed {
             return 3;
         }
-        if !self.static_findings.is_empty() {
-            return 1;
+        match self.fail_on {
+            FailOn::None => 0,
+            FailOn::Errors => {
+                if self
+                    .static_findings
+                    .iter()
+                    .any(|f| f.severity == Severity::Error)
+                {
+                    1
+                } else {
+                    0
+                }
+            }
+            FailOn::Findings => {
+                if self.static_findings.is_empty() {
+                    0
+                } else {
+                    1
+                }
+            }
+            FailOn::Survivors => {
+                if !self.static_findings.is_empty() || self.summary.survived > 0 {
+                    1
+                } else {
+                    0
+                }
+            }
         }
-        if fail_on_survivors && self.summary.survived > 0 {
-            return 1;
-        }
-        0
     }
 }
 
@@ -555,4 +593,11 @@ fn print_text(report: &Report) {
         report.summary.skipped,
         report.duration_ms
     );
+    let suppressed = report.summary.suppressed_findings + report.summary.suppressed_survivors;
+    if suppressed > 0 {
+        println!(
+            "suppressed by baseline/inline ignore: {} finding(s), {} survivor(s)",
+            report.summary.suppressed_findings, report.summary.suppressed_survivors
+        );
+    }
 }

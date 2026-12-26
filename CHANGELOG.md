@@ -6,6 +6,27 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- Optional `.parrot.toml` config: per-rule `off`/`warning`/`error`, `ignore_paths`,
+  `ignore_tests`, extra `assertion_helpers`, `max_mutants`,
+  `timeout_multiplier`, `jobs`, and `fail_on`. Unknown keys are errors.
+- Inline suppression comments: `parrot-ignore PAR004 reason` on a finding's line
+  or the line above it; a bare `parrot-ignore` suppresses every rule.
+- `--baseline <file>` and `--write-baseline <file>` to accept existing findings
+  and survivors for legacy repositories. Suppressed counts are reported in the
+  JSON summary (`suppressed_findings`, `suppressed_survivors`).
+- `--fail-on <none|errors|findings|survivors>` exit policy. The default stays
+  `findings`; `--fail-on-survivors` maps to `survivors`.
+- `--config <file>` to point at a config file outside the repository root.
+
+### Changed
+
+- Snapshots (PAR005) now require a fixture next to the test file and named after
+  it, not just any `.snap` file in the repository.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

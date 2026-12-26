@@ -464,6 +464,90 @@ fn report_formats_and_report_only() {
 }
 
 #[test]
+fn config_tunes_rules_and_fail_policy() {
+    let repo = Repo::staged("typescript", true);
+    fs::write(
+        repo.path().join(".parrot.toml"),
+        "fail_on = \"errors\"\nmax_mutants = 0\n\n[rules]\nPAR001 = \"off\"\nPAR003 = \"warning\"\n",
+    )
+    .unwrap();
+    let out = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "json"]);
+    let v = json(&out);
+    let found = rules(&v);
+    assert!(!found.contains(&"PAR001".to_string()), "{found:?}");
+    let p3 = v["static_findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["rule"] == "PAR003")
+        .expect("PAR003 finding");
+    assert_eq!(p3["severity"], "warning");
+    // Only warnings remain, so fail_on = "errors" must exit 0.
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(v["fail_on"], "errors");
+}
+
+#[test]
+fn inline_ignore_comment_suppresses_matching_finding() {
+    // Keep the fixture changes uncommitted, add the ignore comment, then
+    // commit everything together so the diff touches production and tests.
+    let repo = Repo::staged("typescript", false);
+    let test_file = repo.path().join("src/calc.test.ts");
+    let content = fs::read_to_string(&test_file).unwrap();
+    let patched = content.replace(
+        "    expect(subtotal(price, qty)).toBe(price * qty);\n",
+        "    // parrot-ignore PAR004 literal from the specification\n    expect(subtotal(price, qty)).toBe(price * qty);\n",
+    );
+    assert_ne!(content, patched);
+    fs::write(&test_file, &patched).unwrap();
+    git(repo.path(), &["add", "-A"]);
+    git(repo.path(), &["commit", "-q", "-m", "ignore"]);
+    let out = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let v = json(&out);
+    assert!(
+        findings_for(&v, "mirrors the implementation").is_empty(),
+        "inline ignore did not suppress PAR004: {v}"
+    );
+    assert!(v["summary"]["suppressed_findings"].as_u64().unwrap() >= 1);
+}
+
+#[test]
+fn baseline_suppresses_existing_findings() {
+    let repo = Repo::staged("typescript", true);
+    let out = repo.run(&[
+        "diff",
+        "HEAD~1..HEAD",
+        "--static-only",
+        "--format",
+        "json",
+        "--write-baseline",
+        "baseline.json",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(repo.path().join("baseline.json").exists());
+
+    let out2 = repo.run(&[
+        "diff",
+        "HEAD~1..HEAD",
+        "--static-only",
+        "--format",
+        "json",
+        "--baseline",
+        "baseline.json",
+    ]);
+    assert_eq!(
+        out2.status.code(),
+        Some(0),
+        "baselined findings must not fail\nstdout: {}",
+        String::from_utf8_lossy(&out2.stdout)
+    );
+    let v = json(&out2);
+    assert_eq!(v["summary"]["findings"], 0);
+    assert!(v["summary"]["suppressed_findings"].as_u64().unwrap() >= 5);
+}
+
+#[test]
 fn diff_without_changes_is_clean() {
     let repo = Repo::staged("typescript", true);
     let out = repo.run(&["diff", "HEAD..HEAD", "--static-only", "--format", "json"]);

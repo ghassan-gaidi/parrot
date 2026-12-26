@@ -234,6 +234,17 @@ impl Repo {
         })
     }
 
+    /// Repo-relative paths tracked at `rev`.
+    pub fn list_files_at(&self, rev: &str) -> Vec<PathBuf> {
+        let Ok(out) = self.git(&["ls-tree", "-r", "--name-only", "-z", rev]) else {
+            return Vec::new();
+        };
+        out.split(|b| *b == 0)
+            .filter(|raw| !raw.is_empty())
+            .map(|raw| PathBuf::from(String::from_utf8_lossy(raw).to_string()))
+            .collect()
+    }
+
     pub fn read_head(&self, path: &Path) -> Option<String> {
         self.read_at("HEAD", path)
     }

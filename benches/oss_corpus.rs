@@ -242,11 +242,16 @@ fn bench_end_to_end(samples: &[Sample]) {
     let options = Options {
         mode: DiffMode::WorkingTree,
         static_only: true,
-        max_mutants: 25,
-        timeout_multiplier: 3.0,
+        max_mutants: Some(25),
+        timeout_multiplier: Some(3.0),
         jobs: None,
         quiet: true,
         dry_run: false,
+        fail_on: None,
+        fail_on_survivors: false,
+        baseline: None,
+        write_baseline: None,
+        config: None,
     };
     let mut times = Vec::new();
     let mut report: Option<Report> = None;
@@ -333,11 +338,16 @@ fn bench_mutation() {
     let options = Options {
         mode: DiffMode::WorkingTree,
         static_only: false,
-        max_mutants: 8,
-        timeout_multiplier: 3.0,
+        max_mutants: Some(8),
+        timeout_multiplier: Some(3.0),
         jobs: Some(1),
         quiet: true,
         dry_run: false,
+        fail_on: None,
+        fail_on_survivors: false,
+        baseline: None,
+        write_baseline: None,
+        config: None,
     };
     let started = Instant::now();
     let result = parrot::run(options);

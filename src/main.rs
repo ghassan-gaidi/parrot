@@ -1,7 +1,8 @@
 use clap::{Parser, Subcommand};
 use parrot::git::DiffMode;
-use parrot::report::Format;
+use parrot::report::{FailOn, Format};
 use parrot::{report, runner, Options};
+use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
@@ -28,17 +29,33 @@ struct Cli {
     #[arg(long, global = true)]
     static_only: bool,
 
-    /// Maximum number of mutants to run
-    #[arg(long, global = true, default_value_t = 25)]
-    max_mutants: usize,
+    /// Maximum number of mutants to run (default: 25)
+    #[arg(long, global = true)]
+    max_mutants: Option<usize>,
 
-    /// Per-mutant timeout as a multiple of the baseline test duration
-    #[arg(long, global = true, default_value_t = 3.0)]
-    timeout_multiplier: f64,
+    /// Per-mutant timeout as a multiple of the baseline test duration (default: 3)
+    #[arg(long, global = true)]
+    timeout_multiplier: Option<f64>,
 
-    /// Exit non-zero when any mutant survives
+    /// Exit non-zero when any finding is reported or any mutant survives
     #[arg(long, global = true)]
     fail_on_survivors: bool,
+
+    /// When to exit 1: none, errors, findings (default), or survivors
+    #[arg(long, global = true, value_enum)]
+    fail_on: Option<FailOn>,
+
+    /// Ignore findings and survivors listed in a baseline JSON file
+    #[arg(long, global = true, value_name = "FILE")]
+    baseline: Option<PathBuf>,
+
+    /// Write current findings and survivors to a baseline JSON file
+    #[arg(long, global = true, value_name = "FILE")]
+    write_baseline: Option<PathBuf>,
+
+    /// Config file path (default: .parrot.toml at the repository root)
+    #[arg(long, global = true, value_name = "FILE")]
+    config: Option<PathBuf>,
 
     /// Parallel isolated workers for JS/Python mutants (Rust runs serially to
     /// reuse its incremental target directory)
@@ -90,9 +107,11 @@ fn main() {
         Some(r) if !r.trim().is_empty() => DiffMode::Range(r),
         _ => DiffMode::WorkingTree,
     };
-    if !(0.1..=100.0).contains(&cli.timeout_multiplier) {
-        eprintln!("parrot: --timeout-multiplier must be between 0.1 and 100");
-        std::process::exit(2);
+    if let Some(multiplier) = cli.timeout_multiplier {
+        if !(0.1..=100.0).contains(&multiplier) {
+            eprintln!("parrot: --timeout-multiplier must be between 0.1 and 100");
+            std::process::exit(2);
+        }
     }
 
     let options = Options {
@@ -103,6 +122,11 @@ fn main() {
         jobs: cli.jobs,
         quiet: cli.quiet || cli.format.is_machine(),
         dry_run: cli.dry_run,
+        fail_on: cli.fail_on,
+        fail_on_survivors: cli.fail_on_survivors,
+        baseline: cli.baseline,
+        write_baseline: cli.write_baseline,
+        config: cli.config,
     };
 
     match parrot::run(options) {
@@ -111,7 +135,7 @@ fn main() {
             let code = if cli.report_only {
                 0
             } else {
-                outcome.exit_code(cli.fail_on_survivors)
+                outcome.exit_code()
             };
             std::process::exit(code);
         }

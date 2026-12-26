@@ -24,7 +24,11 @@ the same options.
 | `--static-only` | off | Run PAR001–PAR005 only; do not execute tests. |
 | `--max-mutants <N>` | `25` | Cap the number of mutants. `0` disables mutation. |
 | `--timeout-multiplier <X>` | `3` | Per-mutant timeout = baseline × X, minimum 1s. Accepts 0.1–100. |
-| `--fail-on-survivors` | off | Exit `1` when at least one mutant survives. |
+| `--fail-on-survivors` | off | Exit `1` when any finding is reported or any mutant survives. Same as `--fail-on survivors`. |
+| `--fail-on <policy>` | `findings` | When to exit `1`: `none`, `errors`, `findings`, or `survivors`. See [Exit codes](#exit-codes). |
+| `--baseline <file>` | off | Ignore findings and survivors listed in a baseline JSON file. |
+| `--write-baseline <file>` | off | Write current findings and survivors to a baseline JSON file. |
+| `--config <file>` | `.parrot.toml` | Config file path. Relative paths are resolved from the repository root. |
 | `--jobs <N>` | CPUs, ≤4 | Parallel workers for JS/Python. Rust always runs serially. |
 | `--dry-run` | off | Print the capped mutant plan and run nothing. |
 | `--quiet` | off | Suppress progress on stderr. JSON and SARIF always imply quiet. |
@@ -77,14 +81,82 @@ parrot diff main..HEAD --max-mutants 10 --timeout-multiplier 5
 
 | Code | Meaning |
 |---|---|
-| `0` | Clean. |
-| `1` | Static findings, or survivors when `--fail-on-survivors` is set. |
+| `0` | Clean, or the policy does not fail. |
+| `1` | The `--fail-on` policy is met. |
 | `2` | Usage, git, or internal error. |
 | `3` | Baseline tests failed; mutation was skipped. |
 | `130` | Interrupted. |
 
-Static findings exit `1` regardless of `--fail-on-survivors`. A red baseline
-always exits `3`.
+### `--fail-on` policy
+
+| Policy | Exits `1` when |
+|---|---|
+| `none` | Never on findings or survivors. Useful with `--report-only`-style trials. |
+| `errors` | At least one finding has `error` severity. |
+| `findings` | Any static finding is reported. This is the default and the old behavior. |
+| `survivors` | Any static finding is reported, or at least one mutant survives. `--fail-on-survivors` selects this policy. |
+
+A red baseline (exit `3`) and internal errors (exit `2`) take priority over
+the policy. `--report-only` forces exit `0` for any completed run.
+
+## Configuration
+
+Parrot works with no configuration. Put an optional `.parrot.toml` at the
+repository root (or pass `--config <file>`) to tune it:
+
+```toml
+# Exit policy when no --fail-on flag is given
+fail_on = "errors"
+
+# Runtime limits (flags override these)
+max_mutants = 25
+timeout_multiplier = 3.0
+jobs = 4
+
+# Skip changed files and tests by glob. `*` stays in one path segment,
+# `**` crosses segments.
+ignore_paths = ["vendor/**", "**/generated/**"]
+ignore_tests = ["legacy *"]
+
+# Extra project helpers that count as assertions (glob patterns allowed).
+# assert_* and assertXxx names are always recognized.
+assertion_helpers = ["verify*", "check_snapshot"]
+
+# Per-rule setting: "off", "warning", or "error"
+[rules]
+PAR002 = "off"
+PAR004 = "error"
+```
+
+Unknown keys and out-of-range values are errors (exit `2`), so a typo does not
+silently do nothing. Command-line flags override config values.
+
+## Baselines and inline ignores
+
+Adopt Parrot on a repository with existing findings without fixing everything
+first:
+
+```sh
+# Record current findings and survivors as accepted
+parrot diff main..HEAD --write-baseline .parrot-baseline.json
+
+# Later runs ignore accepted entries; new ones still report and fail
+parrot diff main..HEAD --baseline .parrot-baseline.json
+```
+
+Baseline entries are stable keys (rule, file, test name, message for findings;
+operator, file, function, description for survivors), not line numbers. The
+report shows how many findings and survivors were suppressed.
+
+For a single accepted finding, put a comment on the line or directly above it:
+
+```ts
+// parrot-ignore PAR004 literal comes from the published price list
+expect(applyDiscount(100, 10)).toBe(90);
+```
+
+A bare `parrot-ignore` suppresses every rule for the next line. Inline ignores
+are counted as suppressed in the report summary.
 
 ## JSON shape
 
@@ -147,6 +219,7 @@ The shape below is abridged; comments are for readability only.
   "mutants_generated": 4,
   "dry_run": false,
   "planned_mutants": [],
+  "fail_on": "findings",
   "summary": {
     "findings": 1,
     "by_rule": { "PAR004": 1 },
@@ -155,7 +228,9 @@ The shape below is abridged; comments are for readability only.
     "survived": 1,
     "timed_out": 0,
     "skipped": 0,
-    "baseline_failed": false
+    "baseline_failed": false,
+    "suppressed_findings": 0,
+    "suppressed_survivors": 0
   }
 }
 ```

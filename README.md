@@ -168,6 +168,8 @@ Bring the dependencies you already use. Parrot does not install or replace them.
 | `--dry-run` | Print the mutant plan and run nothing. |
 | `--max-mutants N` | Cap mutation work. Default: `25`; `0` disables it. |
 | `--fail-on-survivors` | Exit non-zero when any mutant survives. |
+| `--fail-on <policy>` | Exit `1` on `none`, `errors`, `findings` (default), or `survivors`. |
+| `--baseline <file>` | Accept findings and survivors recorded in a baseline file. |
 | `--report-only` | Always exit `0` on a completed run, even with findings. |
 | `--format json` | Machine-readable output for CI. |
 | `--format sarif` | SARIF 2.1.0 for GitHub code scanning and other SARIF viewers. |
@@ -175,6 +177,25 @@ Bring the dependencies you already use. Parrot does not install or replace them.
 | `--format markdown` | Markdown summary for pull request comments. |
 
 Full reference: [docs/CLI.md](docs/CLI.md).
+
+### Tuning noise
+
+No config is needed. When a repository has custom helpers or legacy debt, add
+`.parrot.toml` at the repo root:
+
+```toml
+fail_on = "errors"
+ignore_paths = ["vendor/**"]
+assertion_helpers = ["verify*"]
+
+[rules]
+PAR002 = "off"
+```
+
+Accept one finding with a comment on the line or the line above it:
+`// parrot-ignore PAR004 reason`. Accept old findings in bulk with
+`--write-baseline .parrot-baseline.json` and then `--baseline
+.parrot-baseline.json` on later runs.
 
 ## Documentation
 

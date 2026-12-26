@@ -2,6 +2,8 @@
 //! that were written to pass rather than to verify.
 
 pub mod ast;
+pub mod baseline;
+pub mod config;
 pub mod git;
 pub mod mutator;
 pub mod report;
@@ -10,11 +12,13 @@ pub mod runner;
 
 use anyhow::Result;
 use ast::{FunctionSpan, Language, ParsedFile, TestFn};
+use baseline::{Baseline, BASELINE_VERSION};
+use config::{Config, RuleSetting};
 use git::{DiffMode, FileDiff, Repo};
 use mutator::Mutant;
-use report::{Report, Summary};
-use rules::ProductionRef;
-use runner::{Project, RunOutcome, Runner, RunnerOptions, Scope};
+use report::{FailOn, Report, Summary};
+use rules::{Finding, ProductionRef, Severity};
+use runner::{MutantStatus, Project, RunOutcome, Runner, RunnerOptions, Scope};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -23,11 +27,16 @@ use std::time::Instant;
 pub struct Options {
     pub mode: DiffMode,
     pub static_only: bool,
-    pub max_mutants: usize,
-    pub timeout_multiplier: f64,
+    pub max_mutants: Option<usize>,
+    pub timeout_multiplier: Option<f64>,
     pub jobs: Option<usize>,
     pub quiet: bool,
     pub dry_run: bool,
+    pub fail_on: Option<FailOn>,
+    pub fail_on_survivors: bool,
+    pub baseline: Option<PathBuf>,
+    pub write_baseline: Option<PathBuf>,
+    pub config: Option<PathBuf>,
 }
 
 struct FileAnalysis {
@@ -41,15 +50,29 @@ pub fn run(options: Options) -> Result<Report> {
     let started = Instant::now();
     let cwd = std::env::current_dir()?;
     let repo = Repo::discover(&cwd)?;
-    let diffs = repo.diff(&options.mode)?;
-    let new_rev = repo.new_rev(&options.mode);
-    // Walking the repo for snapshot fixtures is only needed when a changed
-    // test actually adds a snapshot/blob. Cache the result lazily.
-    let mut snapshot_cache: Option<bool> = None;
-    let snapshot_lookup = || match &new_rev {
-        Some(rev) => repo.has_snapshot_fixtures_at(rev),
-        None => find_snapshot_fixtures(&repo.root),
+    let config = Config::load(&repo.root, options.config.as_deref())?;
+    let max_mutants = options.max_mutants.or(config.max_mutants).unwrap_or(25);
+    let timeout_multiplier = options
+        .timeout_multiplier
+        .or(config.timeout_multiplier)
+        .unwrap_or(3.0);
+    let jobs_option = options.jobs.or(config.jobs);
+    let fail_on = if options.fail_on_survivors {
+        FailOn::Survivors
+    } else {
+        options
+            .fail_on
+            .or(config.fail_on)
+            .unwrap_or(FailOn::Findings)
     };
+    let diffs: Vec<FileDiff> = repo
+        .diff(&options.mode)?
+        .into_iter()
+        .filter(|d| !config.ignores_path(&d.path))
+        .collect();
+    let new_rev = repo.new_rev(&options.mode);
+    // Snapshot fixture detection is per changed test file and cached lazily.
+    let mut snapshot_cache: HashMap<PathBuf, bool> = HashMap::new();
 
     let mut analyses: Vec<FileAnalysis> = Vec::new();
     for diff in &diffs {
@@ -77,6 +100,7 @@ pub fn run(options: Options) -> Result<Report> {
         let tests: Vec<TestFn> = all_tests
             .into_iter()
             .filter(|t| diff.is_new_file() || overlaps(&diff.added, t.start_line, t.end_line))
+            .filter(|t| !config.ignores_test(&t.name))
             .collect();
         let functions = parsed.extract_functions();
         analyses.push(FileAnalysis {
@@ -102,7 +126,8 @@ pub fn run(options: Options) -> Result<Report> {
         })
         .collect();
 
-    let mut findings = Vec::new();
+    let mut findings: Vec<Finding> = Vec::new();
+    let mut suppressed_findings = 0usize;
     for analysis in &analyses {
         if analysis.tests.is_empty() {
             continue;
@@ -115,7 +140,11 @@ pub fn run(options: Options) -> Result<Report> {
             .collect();
         for test in &analysis.tests {
             let snapshot_fixture_exists = if needs_snapshot_lookup(test) {
-                *snapshot_cache.get_or_insert_with(&snapshot_lookup)
+                *snapshot_cache
+                    .entry(analysis.diff.path.clone())
+                    .or_insert_with(|| {
+                        fixture_exists(&repo, new_rev.as_deref(), &analysis.diff.path)
+                    })
             } else {
                 false
             };
@@ -127,14 +156,29 @@ pub fn run(options: Options) -> Result<Report> {
                 production: &production,
                 snapshot_fixture_exists,
                 file_is_new: analysis.diff.is_new_file(),
+                assertion_helpers: &config.assertion_helpers,
             };
-            findings.extend(rules::evaluate(&ctx));
+            for mut finding in rules::evaluate(&ctx) {
+                match config.rule(&finding.rule) {
+                    Some(RuleSetting::Off) => continue,
+                    Some(RuleSetting::Warning) => finding.severity = Severity::Warning,
+                    Some(RuleSetting::Error) => finding.severity = Severity::Error,
+                    None => {}
+                }
+                if let Some(ignored) = rules::inline_suppression(&source_lines, finding.line) {
+                    if ignored.is_empty() || ignored.iter().any(|r| r == &finding.rule) {
+                        suppressed_findings += 1;
+                        continue;
+                    }
+                }
+                findings.push(finding);
+            }
         }
     }
     rules::sort_findings(&mut findings);
 
     let mut mutants: Vec<Mutant> = Vec::new();
-    if !options.static_only && options.max_mutants > 0 {
+    if !options.static_only && max_mutants > 0 {
         for analysis in &analyses {
             if git::is_test_path(&analysis.diff.path) {
                 continue;
@@ -172,7 +216,7 @@ pub fn run(options: Options) -> Result<Report> {
         mutants.dedup_by(|a, b| {
             a.file == b.file && a.start_byte == b.start_byte && a.replacement == b.replacement
         });
-        mutants.truncate(options.max_mutants);
+        mutants.truncate(max_mutants);
         for (i, m) in mutants.iter_mut().enumerate() {
             m.id = format!("M{:03}", i + 1);
         }
@@ -185,7 +229,7 @@ pub fn run(options: Options) -> Result<Report> {
     };
     let planned_count = mutants.len();
 
-    let jobs = options.jobs.unwrap_or_else(default_jobs);
+    let jobs = jobs_option.unwrap_or_else(default_jobs);
     let mut sources: HashMap<PathBuf, String> = HashMap::new();
     for analysis in &analyses {
         sources.insert(analysis.diff.path.clone(), analysis.parsed.source.clone());
@@ -246,7 +290,7 @@ pub fn run(options: Options) -> Result<Report> {
             let runner = Runner::new(
                 project,
                 RunnerOptions {
-                    timeout_multiplier: options.timeout_multiplier,
+                    timeout_multiplier,
                     jobs,
                     quiet: options.quiet,
                 },
@@ -271,6 +315,64 @@ pub fn run(options: Options) -> Result<Report> {
                     baseline_failed = true;
                 }
             }
+        }
+    }
+
+    let mut suppressed_survivors = 0usize;
+    if let Some(path) = &options.baseline {
+        let baseline_path = if path.is_absolute() {
+            path.clone()
+        } else {
+            repo.root.join(path)
+        };
+        if let Some(baseline) = Baseline::load(&baseline_path)? {
+            if !options.quiet {
+                eprintln!(
+                    "parrot: baseline loaded ({} entries) from {}",
+                    baseline.entries.len(),
+                    baseline_path.display()
+                );
+            }
+            let before = findings.len();
+            findings.retain(|f| !baseline.contains(&baseline::finding_key(f)));
+            suppressed_findings += before - findings.len();
+            for run in &mut mutation {
+                let before = run.results.len();
+                run.results.retain(|r| {
+                    !(r.status == MutantStatus::Survived
+                        && baseline.contains(&baseline::survivor_key(r)))
+                });
+                suppressed_survivors += before - run.results.len();
+            }
+        }
+    }
+    if let Some(path) = &options.write_baseline {
+        let baseline_path = if path.is_absolute() {
+            path.clone()
+        } else {
+            repo.root.join(path)
+        };
+        let mut entries: Vec<String> = findings.iter().map(baseline::finding_key).collect();
+        for run in &mutation {
+            for result in &run.results {
+                if result.status == MutantStatus::Survived {
+                    entries.push(baseline::survivor_key(result));
+                }
+            }
+        }
+        entries.sort();
+        entries.dedup();
+        let baseline = Baseline {
+            version: BASELINE_VERSION,
+            entries,
+        };
+        baseline.save(&baseline_path)?;
+        if !options.quiet {
+            eprintln!(
+                "parrot: wrote baseline ({} entries) to {}",
+                baseline.entries.len(),
+                baseline_path.display()
+            );
         }
     }
 
@@ -322,6 +424,7 @@ pub fn run(options: Options) -> Result<Report> {
         dry_run: options.dry_run,
         static_only: options.static_only,
         planned_mutants,
+        fail_on,
         summary: Summary {
             findings: findings.len(),
             by_rule,
@@ -331,6 +434,8 @@ pub fn run(options: Options) -> Result<Report> {
             timed_out,
             skipped,
             baseline_failed,
+            suppressed_findings,
+            suppressed_survivors,
         },
     })
 }
@@ -396,43 +501,59 @@ fn needs_snapshot_lookup(test: &TestFn) -> bool {
         })
 }
 
-/// Does the repo carry any reviewed snapshot fixtures?
-fn find_snapshot_fixtures(root: &Path) -> bool {
-    let mut checked = 0usize;
-    for entry in walkdir::WalkDir::new(root)
-        .max_depth(6)
-        .into_iter()
-        .filter_entry(|e| {
-            !matches!(
-                e.file_name().to_string_lossy().as_ref(),
-                "node_modules" | "target" | ".git" | "dist" | "build" | ".venv" | "venv"
-            )
-        })
-        .flatten()
-    {
-        checked += 1;
-        if checked > 20_000 {
-            break;
+/// Does the changed test file have a reviewed snapshot fixture? Checks the
+/// sibling `__snapshots__` / `snapshots` directory for a file named after the
+/// test file (for example `calc.test.ts.snap`, or insta's `calc__test.snap`).
+fn fixture_exists(repo: &Repo, rev: Option<&str>, test_file: &Path) -> bool {
+    let dir = test_file.parent().unwrap_or_else(|| Path::new(""));
+    let name = test_file
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let stem = test_file
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let dirs = [dir.join("__snapshots__"), dir.join("snapshots")];
+    let matches = |path: &Path| -> bool {
+        let Some(parent) = path.parent() else {
+            return false;
+        };
+        if !dirs.iter().any(|d| d == parent) {
+            return false;
         }
-        if entry.file_type().is_file()
-            && entry
-                .path()
-                .extension()
-                .map(|e| e == "snap")
-                .unwrap_or(false)
-        {
-            return true;
-        }
-        if entry.file_type().is_dir()
-            && matches!(
-                entry.file_name().to_string_lossy().as_ref(),
-                "__snapshots__" | "snapshots"
-            )
-        {
-            return true;
+        let Some(fname) = path.file_name().map(|s| s.to_string_lossy().to_string()) else {
+            return false;
+        };
+        fname.starts_with(&format!("{name}."))
+            || fname.starts_with(&format!("{stem}."))
+            || fname.starts_with(&format!("{stem}__"))
+    };
+    match rev {
+        Some(rev) => repo.list_files_at(rev).iter().any(|p| matches(p)),
+        None => {
+            for d in &dirs {
+                let full = repo.root.join(d);
+                let Ok(entries) = std::fs::read_dir(&full) else {
+                    continue;
+                };
+                for entry in entries.flatten() {
+                    if entry
+                        .path()
+                        .extension()
+                        .map(|e| e == "snap")
+                        .unwrap_or(false)
+                    {
+                        let rel = d.join(entry.file_name());
+                        if matches(&rel) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            false
         }
     }
-    false
 }
 
 #[cfg(test)]

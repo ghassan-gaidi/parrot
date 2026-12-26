@@ -149,9 +149,26 @@ expect(renderReceipt(order)).toMatchSnapshot();
 expect(renderReceipt(order)).toContain("Total: $42.00");
 ```
 
-A reviewed `.snap`/`__snapshots__`/`snapshots` fixture in the tested revision
-suppresses the finding for an existing test file. Range mode reads fixtures from
-the right-hand revision, not from a dirty working tree.
+A reviewed fixture suppresses the finding for an existing test file. Parrot
+looks in the test file's sibling `__snapshots__` or `snapshots` directory for a
+`.snap` file named after the test file (`calc.test.ts.snap`, or an insta name
+such as `calc__test.snap`). A fixture for another test file does not count.
+Range mode reads fixtures from the right-hand revision, not from a dirty
+working tree.
+
+## Suppressing a finding
+
+Add a comment on the finding's line or directly above it:
+
+```ts
+// parrot-ignore PAR004 literal comes from the published price list
+expect(applyDiscount(100, 10)).toBe(90);
+```
+
+Name one or more rule IDs to suppress only those rules, or write a bare
+`parrot-ignore` to suppress every rule on the next line. Suppressed findings
+are removed from the report and counted in `summary.suppressed_findings`. For
+many accepted findings, use a baseline file instead (see `docs/CLI.md`).
 
 ## Reading a finding
 

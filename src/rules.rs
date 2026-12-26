@@ -49,6 +49,8 @@ pub struct RuleContext<'a> {
     pub production: &'a [ProductionRef],
     pub snapshot_fixture_exists: bool,
     pub file_is_new: bool,
+    /// Extra assertion-helper patterns from `.parrot.toml`.
+    pub assertion_helpers: &'a [String],
 }
 
 pub fn evaluate(ctx: &RuleContext<'_>) -> Vec<Finding> {
@@ -91,7 +93,7 @@ fn par001(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
         && t.assertions
             .iter()
             .all(|a| matches!(a.kind, AssertionKind::NoThrow | AssertionKind::Raises));
-    if t.assertions.is_empty() && has_calls && !t.calls_assertion_helper() {
+    if t.assertions.is_empty() && has_calls && !t.calls_assertion_helper(ctx.assertion_helpers) {
         out.push(finding(
             ctx,
             "PAR001",
@@ -301,6 +303,43 @@ fn par005(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
     }
 }
 
+/// Check for an inline `parrot-ignore` comment on the finding's line or the
+/// line above it. Returns the named rule IDs; an empty list suppresses all
+/// rules. A bare `parrot-ignore` before free text suppresses every rule.
+///
+/// Example: `// parrot-ignore PAR004 reason: literal from specification`
+/// or `# parrot-ignore`.
+pub fn inline_suppression(source_lines: &[String], line: usize) -> Option<Vec<String>> {
+    let candidates = [line, line.saturating_sub(1)];
+    for candidate in candidates {
+        if candidate == 0 {
+            continue;
+        }
+        let Some(text) = source_lines.get(candidate - 1) else {
+            continue;
+        };
+        let Some(idx) = text.find("parrot-ignore") else {
+            continue;
+        };
+        let rest = &text[idx + "parrot-ignore".len()..];
+        let rules: Vec<String> = rest
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|tok| {
+                let upper = tok.to_ascii_uppercase();
+                upper.starts_with("PAR")
+                    && upper
+                        .chars()
+                        .nth(3)
+                        .map(|c| c.is_ascii_digit())
+                        .unwrap_or(false)
+            })
+            .map(|t| t.to_ascii_uppercase())
+            .collect();
+        return Some(rules);
+    }
+    None
+}
+
 pub fn sort_findings(findings: &mut [Finding]) {
     findings.sort_by(|a, b| {
         (&a.file, a.line, &a.rule, &a.test).cmp(&(&b.file, b.line, &b.rule, &b.test))
@@ -321,7 +360,28 @@ mod tests {
             production: prod,
             snapshot_fixture_exists: false,
             file_is_new: false,
+            assertion_helpers: &[],
         }
+    }
+
+    #[test]
+    fn inline_ignore_parses_rules() {
+        let lines = vec![
+            "// parrot-ignore PAR004 literal comes from the spec".to_string(),
+            "expect(x).toBe(42);".to_string(),
+            "// parrot-ignore".to_string(),
+            "assert!(true);".to_string(),
+        ];
+        assert_eq!(
+            inline_suppression(&lines, 2),
+            Some(vec!["PAR004".to_string()])
+        );
+        assert_eq!(
+            inline_suppression(&lines, 1),
+            Some(vec!["PAR004".to_string()])
+        );
+        assert_eq!(inline_suppression(&lines, 4), Some(vec![]));
+        assert_eq!(inline_suppression(&lines, 3), Some(vec![]));
     }
 
     #[test]
