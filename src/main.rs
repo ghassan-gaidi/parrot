@@ -52,6 +52,10 @@ struct Cli {
     /// Suppress progress output on stderr
     #[arg(long, global = true)]
     quiet: bool,
+
+    /// Always exit 0 when the run completes, even with findings or survivors
+    #[arg(long, global = true)]
+    report_only: bool,
 }
 
 #[derive(Subcommand)]
@@ -97,14 +101,19 @@ fn main() {
         max_mutants: cli.max_mutants,
         timeout_multiplier: cli.timeout_multiplier,
         jobs: cli.jobs,
-        quiet: cli.quiet || cli.format == Format::Json,
+        quiet: cli.quiet || cli.format.is_machine(),
         dry_run: cli.dry_run,
     };
 
     match parrot::run(options) {
         Ok(outcome) => {
             report::print(&outcome, cli.format);
-            std::process::exit(outcome.exit_code(cli.fail_on_survivors));
+            let code = if cli.report_only {
+                0
+            } else {
+                outcome.exit_code(cli.fail_on_survivors)
+            };
+            std::process::exit(code);
         }
         Err(e) => {
             eprintln!("parrot: {e:#}");
