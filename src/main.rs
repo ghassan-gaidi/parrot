@@ -10,9 +10,10 @@ use std::path::PathBuf;
     version,
     about = "Diff-scoped AST linting + mutation testing for parroted AI-generated tests",
     long_about = "parrot audits only the lines, functions and tests touched by a git diff.\n\n\
-        Stage 1 anchors tree-sitter AST rules (PAR001-PAR005) to changed test\n\
+        Stage 1 anchors tree-sitter AST rules (PAR001-PAR011) to changed test\n\
         functions; Stage 2 generates mutants on changed production expressions and\n\
         runs scoped tests with strict timeouts and guaranteed restoration.\n\n\
+        Use `parrot install-agent` to set up coding agents.\n\n\
         Exit codes: 0 clean, 1 findings (or survivors with --fail-on-survivors),\n\
         2 usage/internal error, 3 baseline tests failed, 130 interrupted.",
     after_help = "Examples:\n  parrot\n  parrot diff main..HEAD\n  parrot check --static-only\n  parrot diff main..HEAD --format json --fail-on-survivors\n  parrot diff --max-mutants 25 --timeout-multiplier 3"
@@ -98,18 +99,46 @@ enum Command {
         #[arg(long)]
         static_only: bool,
     },
+    /// Install agent skill files and a Stop hook (Claude Code, Codex, Cursor)
+    InstallAgent {
+        /// claude, codex, cursor, or all
+        #[arg(long, default_value = "all")]
+        tool: String,
+    },
 }
 
 fn main() {
     let cli = Cli::parse();
     runner::install_signal_handlers();
 
+    if let Some(Command::InstallAgent { tool }) = &cli.command {
+        let result = std::env::current_dir()
+            .map_err(anyhow::Error::from)
+            .and_then(|cwd| parrot::git::Repo::discover(&cwd))
+            .and_then(|repo| parrot::agent::install(&repo.root, tool));
+        match result {
+            Ok(files) => {
+                for file in files {
+                    println!("wrote {}", file.display());
+                }
+                println!(
+                    "Add .parrot/ to .gitignore and commit the agent files you want to share."
+                );
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("parrot: {e:#}");
+                std::process::exit(2);
+            }
+        }
+    }
+
     let (range, static_only) = match &cli.command {
         Some(Command::Diff { range }) => (range.clone(), cli.static_only),
         Some(Command::Check { range, static_only }) => {
             (range.clone(), cli.static_only || *static_only)
         }
-        None => (None, cli.static_only),
+        Some(Command::InstallAgent { .. }) | None => (None, cli.static_only),
     };
     let mode = match range {
         Some(r) if !r.trim().is_empty() => DiffMode::Range(r),

@@ -656,6 +656,50 @@ fn jest_fixture_runs_end_to_end_when_jest_is_installed() {
 }
 
 #[test]
+fn install_agent_writes_skill_and_hook_idempotently() {
+    let repo = Repo::staged("typescript", true);
+    let root = repo.path();
+    let out = repo.run(&["install-agent"]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    for rel in [
+        ".parrot/agent/SKILL.md",
+        ".claude/skills/parrot/SKILL.md",
+        ".claude/hooks/parrot-stop.sh",
+        ".cursor/rules/parrot.mdc",
+        ".codex/parrot.md",
+        ".claude/settings.json",
+    ] {
+        assert!(root.join(rel).exists(), "missing {rel}");
+    }
+    let skill = fs::read_to_string(root.join(".claude/skills/parrot/SKILL.md")).unwrap();
+    assert!(skill.contains("parrot check --static-only"), "{skill}");
+    assert!(skill.contains("parrot diff main..HEAD"), "{skill}");
+    let settings: Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".claude/settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(settings["hooks"]["Stop"].as_array().unwrap().len(), 1);
+
+    let again = repo.run(&["install-agent", "--tool", "claude"]);
+    assert_eq!(again.status.code(), Some(0));
+    let settings: Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".claude/settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        settings["hooks"]["Stop"].as_array().unwrap().len(),
+        1,
+        "hook was duplicated: {settings}"
+    );
+
+    let bad = repo.run(&["install-agent", "--tool", "vim"]);
+    assert_eq!(bad.status.code(), Some(2));
+}
+
+#[test]
 fn config_tunes_rules_and_fail_policy() {
     let repo = Repo::staged("typescript", true);
     fs::write(

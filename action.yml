@@ -31,6 +31,10 @@ inputs:
     description: Fail the step when parrot exits non-zero (findings, survivors with --fail-on-survivors, or a failed baseline).
     required: false
     default: "true"
+  comment:
+    description: Post or update a pull request comment with the audit summary. Requires pull-requests write permission and a pull_request event.
+    required: false
+    default: "false"
 
 outputs:
   exit-code:
@@ -77,6 +81,48 @@ runs:
         sarif_file: ${{ inputs.sarif-file }}
         category: parrot
 
+    - name: Post or update PR comment
+      if: ${{ inputs.comment == 'true' && github.event_name == 'pull_request' }}
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
+      run: |
+        python3 - <<'PY' > /tmp/parrot-comment.md
+        import json, os
+        sarif = json.load(open(os.environ['SARIF_FILE']))
+        results = []
+        for run in sarif.get('runs', []):
+            results.extend(run.get('results', []))
+        errors = sum(1 for r in results if r.get('level') == 'error')
+        warnings = sum(1 for r in results if r.get('level') == 'warning')
+        print('<!-- parrot-audit -->')
+        print('## Parrot test audit')
+        print()
+        print(f'**{len(results)}** finding(s): {errors} error(s), {warnings} warning(s).')
+        print()
+        if results:
+            print('| Rule | Severity | Location | Message |')
+            print('|---|---|---|---|')
+            for r in results[:50]:
+                loc = r.get('locations', [{}])[0].get('physicalLocation', {})
+                uri = loc.get('artifactLocation', {}).get('uri', '')
+                line = loc.get('region', {}).get('startLine', '')
+                msg = r.get('message', {}).get('text', '').replace('|', '\\|').replace('\n', ' ')
+                print(f"| `{r.get('ruleId', '')}` | {r.get('level', '')} | `{uri}:{line}` | {msg} |")
+            if len(results) > 50:
+                print()
+                print(f'… and {len(results) - 50} more (see the SARIF artifact).')
+        else:
+            print('No findings.')
+        PY
+        pr="${{ github.event.pull_request.number }}"
+        existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate --jq '.[] | select(.body | contains("<!-- parrot-audit -->")) | .id' | head -1)
+        if [ -n "$existing" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F body=@/tmp/parrot-comment.md > /dev/null
+        else
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$pr/comments" -F body=@/tmp/parrot-comment.md > /dev/null
+        fi
     - name: Apply exit code
       if: ${{ inputs.fail-on-findings == 'true' && steps.audit.outputs.exit-code != '0' }}
       shell: bash

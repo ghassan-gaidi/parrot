@@ -215,6 +215,8 @@ pub struct Project {
     pub kind: RunnerKind,
     pub language: Language,
     pub root: PathBuf,
+    /// Package directory relative to the repository root in a monorepo.
+    pub package_dir: PathBuf,
     pub python: String,
     pub reason: Option<String>,
 }
@@ -290,11 +292,54 @@ impl Project {
         }
     }
 
+    /// Detect the runner for changed files, preferring the nearest package
+    /// directory that has its own manifest in a monorepo.
+    pub fn detect_for(root: &Path, language: Language, changed: &[PathBuf]) -> Self {
+        let manifests: &[&str] = match language {
+            Language::TypeScript | Language::Tsx | Language::JavaScript => &["package.json"],
+            Language::Python => &["pyproject.toml", "setup.cfg", "pytest.ini", "tox.ini"],
+            Language::Rust => return Self::detect(root, language),
+        };
+        let mut seen: Vec<PathBuf> = Vec::new();
+        for path in changed {
+            let mut dir = path.parent();
+            while let Some(d) = dir {
+                if d.as_os_str().is_empty() || d == Path::new(".") {
+                    break;
+                }
+                if !seen.contains(&d.to_path_buf())
+                    && manifests.iter().any(|m| root.join(d).join(m).exists())
+                {
+                    seen.push(d.to_path_buf());
+                    let detected = Self::detect(&root.join(d), language);
+                    if detected.kind != RunnerKind::Unknown {
+                        let mut project = detected;
+                        project.root = root.to_path_buf();
+                        project.package_dir = d.to_path_buf();
+                        return project;
+                    }
+                }
+                dir = d.parent();
+            }
+        }
+        Self::detect(root, language)
+    }
+
+    /// Directory where the runner executes inside a work root.
+    pub fn work_dir(&self, root: &Path) -> PathBuf {
+        if self.package_dir.as_os_str().is_empty() {
+            root.to_path_buf()
+        } else {
+            root.join(&self.package_dir)
+        }
+    }
+
     fn new(kind: RunnerKind, root: &Path, language: Language) -> Self {
         Self {
             kind,
             language,
             root: root.to_path_buf(),
+            package_dir: PathBuf::new(),
             python: detect_python(root),
             reason: None,
         }
@@ -305,6 +350,7 @@ impl Project {
             kind: RunnerKind::Unknown,
             language,
             root: root.to_path_buf(),
+            package_dir: PathBuf::new(),
             python: detect_python(root),
             reason: Some(reason.to_string()),
         }
@@ -447,7 +493,26 @@ fn kill_child(child: &mut std::process::Child) {
 // ---------------------------------------------------------------------------
 
 impl Project {
+    /// Test scope paths relative to the package directory in a monorepo.
+    fn scope_paths(&self, scope: &Scope) -> Vec<String> {
+        scope
+            .files
+            .iter()
+            .map(|f| {
+                if self.package_dir.as_os_str().is_empty() {
+                    f.to_string_lossy().to_string()
+                } else {
+                    f.strip_prefix(&self.package_dir)
+                        .unwrap_or(f)
+                        .to_string_lossy()
+                        .to_string()
+                }
+            })
+            .collect()
+    }
+
     pub fn test_command(&self, root: &Path, scope: &Scope) -> Command {
+        let base = self.work_dir(root);
         match self.kind {
             RunnerKind::Cargo => {
                 let mut cmd = Command::new("cargo");
@@ -462,9 +527,9 @@ impl Project {
                 cmd
             }
             RunnerKind::Vitest => {
-                let mut cmd = Command::new(root.join("node_modules/.bin/vitest"));
+                let mut cmd = Command::new(base.join("node_modules/.bin/vitest"));
                 cmd.arg("run").arg("--no-color");
-                for f in &scope.files {
+                for f in self.scope_paths(scope) {
                     cmd.arg(f);
                 }
                 cmd.arg("--reporter=json")
@@ -473,12 +538,12 @@ impl Project {
                 cmd
             }
             RunnerKind::Jest => {
-                let mut cmd = Command::new(root.join("node_modules/.bin/jest"));
+                let mut cmd = Command::new(base.join("node_modules/.bin/jest"));
                 cmd.arg("--json")
                     .arg("--outputFile=.parrot-report.json")
                     .arg("--runInBand")
                     .arg("--no-color");
-                for f in &scope.files {
+                for f in self.scope_paths(scope) {
                     cmd.arg(f);
                 }
                 cmd.env("CI", "1");
@@ -488,7 +553,7 @@ impl Project {
                 let mut cmd = Command::new(&self.python);
                 cmd.args(["-m", "pytest", "-v", "--tb=no", "-p", "no:cacheprovider"])
                     .args(["--color=no"]);
-                for f in &scope.files {
+                for f in self.scope_paths(scope) {
                     cmd.arg(f);
                 }
                 cmd.env("PYTHONDONTWRITEBYTECODE", "1");
@@ -496,7 +561,7 @@ impl Project {
                 // install, whose .pth points at the *original* checkout. In
                 // range mode that would import the wrong revision (and ignore
                 // every mutant). Put the tree under test first instead.
-                let mut path = vec![root.join("src"), root.to_path_buf()];
+                let mut path = vec![base.join("src"), base.clone()];
                 if let Some(existing) = std::env::var_os("PYTHONPATH") {
                     path.extend(std::env::split_paths(&existing));
                 }
@@ -510,11 +575,7 @@ impl Project {
     }
 
     pub fn command_line(&self, scope: &Scope) -> String {
-        let files: Vec<String> = scope
-            .files
-            .iter()
-            .map(|f| f.to_string_lossy().to_string())
-            .collect();
+        let files: Vec<String> = self.scope_paths(scope);
         match self.kind {
             RunnerKind::Cargo => format!(
                 "cargo test{}",
@@ -900,7 +961,19 @@ impl Runner {
         // Detect the runner from the revision being tested, not a dirty
         // working tree whose manifests may not match.
         let project = match revision {
-            Some(_) => Project::detect(&base_root, self.project.language),
+            Some(_) => {
+                if self.project.package_dir.as_os_str().is_empty() {
+                    Project::detect(&base_root, self.project.language)
+                } else {
+                    let mut detected = Project::detect(
+                        &base_root.join(&self.project.package_dir),
+                        self.project.language,
+                    );
+                    detected.root = base_root.clone();
+                    detected.package_dir = self.project.package_dir.clone();
+                    detected
+                }
+            }
             None => self.project.clone(),
         };
         let command = project.command_line(scope);
@@ -1120,9 +1193,10 @@ impl Runner {
             owned = copy_repo(repo_root)?;
             owned.path().join("repo")
         };
-        clear_js_report(&work_root);
+        let project_root = project.work_dir(&work_root);
+        clear_js_report(&project_root);
         let mut cmd = project.test_command(&work_root, scope);
-        cmd.current_dir(&work_root);
+        cmd.current_dir(&project_root);
         let raw = match run_command(cmd, &work_root, Duration::from_secs(600)) {
             Ok(raw) => raw,
             Err(e) => {
@@ -1136,7 +1210,7 @@ impl Runner {
                 })
             }
         };
-        let (passed, failing) = project.parse(&work_root, &raw);
+        let (passed, failing) = project.parse(&project_root, &raw);
         Ok(BaselineReport {
             ok: raw.success && !failing.iter().any(|f| !f.is_empty()),
             duration_ms: raw.duration.as_millis() as u64,
@@ -1257,9 +1331,10 @@ impl Runner {
                 seq,
             };
         }
-        clear_js_report(work_root);
+        let project_root = project.work_dir(work_root);
+        clear_js_report(&project_root);
         let mut cmd = project.test_command(work_root, scope);
-        cmd.current_dir(work_root);
+        cmd.current_dir(&project_root);
         let raw = match run_command(cmd, work_root, timeout) {
             Ok(r) => r,
             Err(e) => {
@@ -1279,7 +1354,7 @@ impl Runner {
                 };
             }
         };
-        let (passed, failing) = project.parse(work_root, &raw);
+        let (passed, failing) = project.parse(&project_root, &raw);
 
         // Restore before classifying so the tree is clean even if parsing panics.
         if !in_place {
@@ -1358,6 +1433,7 @@ mod tests {
             kind: RunnerKind::Pytest,
             language: crate::ast::Language::Python,
             root: dir.path().to_path_buf(),
+            package_dir: PathBuf::new(),
             python: "/definitely/missing/python".into(),
             reason: None,
         };
@@ -1405,6 +1481,47 @@ mod tests {
         let (passed, failed) = parse_js_json(&path).expect("json");
         assert_eq!(passed, vec!["calc > adds"]);
         assert_eq!(failed, vec!["calc > fails"]);
+    }
+
+    #[test]
+    fn detects_runner_in_monorepo_package() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("package.json"),
+            r#"{"name":"mono","private":true}"#,
+        )
+        .unwrap();
+        let web = dir.path().join("packages/web");
+        fs::create_dir_all(web.join("node_modules/.bin")).unwrap();
+        fs::create_dir_all(web.join("src")).unwrap();
+        fs::write(
+            web.join("package.json"),
+            r#"{"name":"web","devDependencies":{"jest":"29.0.0"}}"#,
+        )
+        .unwrap();
+        fs::write(web.join("node_modules/.bin/jest"), "").unwrap();
+        let changed = vec![PathBuf::from("packages/web/src/app.test.js")];
+        let project = Project::detect_for(dir.path(), crate::ast::Language::JavaScript, &changed);
+        assert_eq!(project.kind, RunnerKind::Jest);
+        assert_eq!(project.package_dir, PathBuf::from("packages/web"));
+        let scope = Scope {
+            files: changed,
+            filter: None,
+            target: None,
+        };
+        assert_eq!(project.scope_paths(&scope), vec!["src/app.test.js"]);
+        assert_eq!(
+            project.work_dir(dir.path()),
+            dir.path().join("packages/web")
+        );
+        // Without a package manifest the repo root detection is used.
+        let root_only = Project::detect_for(
+            dir.path(),
+            crate::ast::Language::JavaScript,
+            &[PathBuf::from("src/app.test.js")],
+        );
+        assert_eq!(root_only.package_dir, PathBuf::new());
+        assert_eq!(root_only.kind, RunnerKind::Unknown);
     }
 
     #[test]

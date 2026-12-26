@@ -1,6 +1,7 @@
 //! `parrot` — diff-scoped static linting and mutation testing for test suites
 //! that were written to pass rather than to verify.
 
+pub mod agent;
 pub mod ast;
 pub mod baseline;
 pub mod cache;
@@ -372,13 +373,18 @@ pub fn run(options: Options) -> Result<Report> {
     };
     if !options.dry_run {
         for (language, group) in by_language {
-            let project = Project::detect(&repo.root, language);
+            let changed_paths: Vec<PathBuf> = group.iter().map(|m| m.path.clone()).collect();
+            let project = Project::detect_for(&repo.root, language, &changed_paths);
             let mut scope_files: Vec<PathBuf> = test_files
                 .iter()
                 .filter(|p| {
                     Language::from_path(p)
                         .map(|l| l.shares_runner(language))
                         .unwrap_or(false)
+                })
+                .filter(|p| {
+                    project.package_dir.as_os_str().is_empty()
+                        || p.starts_with(&project.package_dir)
                 })
                 .cloned()
                 .collect();
@@ -390,6 +396,11 @@ pub fn run(options: Options) -> Result<Report> {
                     group.iter().map(|m| m.function.clone()).collect();
                 let names: Vec<String> = changed_names.into_iter().collect();
                 for path in select_tests_by_call(&repo, new_rev.as_deref(), language, &names) {
+                    if !project.package_dir.as_os_str().is_empty()
+                        && !path.starts_with(&project.package_dir)
+                    {
+                        continue;
+                    }
                     if !scope_files.contains(&path) {
                         scope_files.push(path);
                     }

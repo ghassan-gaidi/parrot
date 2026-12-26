@@ -13,6 +13,22 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - Made an integration test independent of CRLF line endings so it passes on
   Windows.
 
+## [0.6.0] - 2026-12-26
+
+### Added
+
+- `parrot install-agent [--tool claude|codex|cursor|all]`: writes a Parrot
+  skill file for Claude Code, Codex, and Cursor, a Claude Code `Stop` hook that
+  blocks the end of a turn while static findings remain, and merges the hook
+  into `.claude/settings.json` without touching other keys or duplicating it.
+- GitHub Action `comment` input: posts or updates one pull-request comment with
+  the SARIF findings (deduped with a hidden marker, requires
+  `pull-requests: write`).
+- Monorepo runner detection: JavaScript/TypeScript and Python runs detect the
+  runner from the nearest package manifest for changed files, run the package's
+  test binary from that package directory, and keep scope paths package-relative.
+- `docs/AGENTS.md` with the agent workflow and manual setup.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added

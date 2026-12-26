@@ -14,6 +14,7 @@ the same options.
 | `parrot` | Audit the working tree against `HEAD`. |
 | `parrot diff [RANGE]` | Audit a branch, commit, or range. |
 | `parrot check [RANGE]` | Same as `diff`, with an explicit static-only switch. |
+| `parrot install-agent [--tool claude|codex|cursor|all]` | Write agent skill files and a Claude Code Stop hook. See [AGENTS.md](AGENTS.md). |
 | `parrot help [COMMAND]` | Show help. |
 
 ## Options
@@ -286,6 +287,7 @@ steps:
       args: --static-only
       # upload-sarif: "false"   # skip code scanning
       # fail-on-findings: "false"  # report only, never fail the step
+      # comment: "true"           # post/update a PR comment (needs pull-requests: write)
 ```
 
 ### Manual workflow

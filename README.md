@@ -114,6 +114,25 @@ Use `--static-only` for a fast instant gate, or drop it to run mutation
 testing on changed production code. Add `--fail-on-survivors` when you want a
 blocking gate. `--report-only` keeps the check green while you trial it.
 
+Add `comment: true` (and `pull-requests: write` permission) to keep one
+pull-request comment up to date with the latest findings.
+
+## Use it with your coding agent
+
+Claude Code, Codex, and Cursor can run Parrot before they commit or claim a
+test is done:
+
+```sh
+parrot install-agent          # Claude Code + Codex + Cursor
+parrot install-agent --tool claude
+```
+
+It writes a short skill that tells the agent to run `parrot check
+--static-only` before a commit and `parrot` before claiming a test passes, plus
+a Claude Code Stop hook that blocks the end of a turn while static findings
+remain. Files are idempotent and never overwrite unrelated settings. See
+[docs/AGENTS.md](docs/AGENTS.md) for manual setup.
+
 ## What it catches
 
 | Rule | Severity | Catches |
@@ -173,6 +192,7 @@ Bring the dependencies you already use. Parrot does not install or replace them.
 | `parrot` | Audit the working tree against `HEAD`. |
 | `parrot diff [RANGE]` | Audit a branch, commit, or range. |
 | `parrot check [RANGE]` | Alias for `diff`; use `--static-only` explicitly. |
+| `parrot install-agent` | Write agent skill files and a Stop hook (`--tool claude|codex|cursor|all`). |
 | `--static-only` | Run static rules only. |
 | `--dry-run` | Print the mutant plan and run nothing. |
 | `--max-mutants N` | Cap mutation work. Default: `25`; `0` disables it. |
@@ -217,6 +237,7 @@ Accept one finding with a comment on the line or the line above it:
 | [docs/RULES.md](docs/RULES.md) | PAR001–PAR011: triggers, examples, fixes. |
 | [docs/MUTATION.md](docs/MUTATION.md) | Operators, isolation, timeouts, survivor workflow. |
 | [docs/CLI.md](docs/CLI.md) | Flags, ranges, exit codes, report formats, CI. |
+| [docs/AGENTS.md](docs/AGENTS.md) | Claude Code, Codex, and Cursor setup with `parrot install-agent`. |
 | [CHANGELOG.md](CHANGELOG.md) | Release history. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, modules, snapshots, extension points. |
 | [docs/CASE_STUDY.md](docs/CASE_STUDY.md) | Real-world audit of `sharkdp/fd` PR #2100, including a false-positive triage. |
