@@ -20,14 +20,15 @@ the same options.
 
 | Option | Default | Description |
 |---|---|---|
-| `--format <format>` | `text` | `text` for humans or `json` for machines. |
+| `--format <format>` | `text` | `text`, `json`, `sarif`, `github`, or `markdown`. See [Report formats](#report-formats). |
 | `--static-only` | off | Run PAR001–PAR005 only; do not execute tests. |
 | `--max-mutants <N>` | `25` | Cap the number of mutants. `0` disables mutation. |
 | `--timeout-multiplier <X>` | `3` | Per-mutant timeout = baseline × X, minimum 1s. Accepts 0.1–100. |
 | `--fail-on-survivors` | off | Exit `1` when at least one mutant survives. |
 | `--jobs <N>` | CPUs, ≤4 | Parallel workers for JS/Python. Rust always runs serially. |
 | `--dry-run` | off | Print the capped mutant plan and run nothing. |
-| `--quiet` | off | Suppress progress on stderr. JSON always implies quiet. |
+| `--quiet` | off | Suppress progress on stderr. JSON and SARIF always imply quiet. |
+| `--report-only` | off | Always exit `0` when the run completes, even with findings or survivors. Errors still exit `2`. |
 
 Options are global, so they work before or after the subcommand:
 
@@ -165,18 +166,63 @@ one of `cargo`, `vitest`, `jest`, `pytest`, or `unknown`.
 
 In a dry run, `planned_mutants` contains the plan and `mutation` is empty.
 
+## Report formats
+
+| Format | Use | Notes |
+|---|---|---|
+| `text` | Humans in a terminal. | Default. |
+| `json` | CI artifacts and scripts. | One report on stdout; progress stays on stderr. |
+| `sarif` | GitHub code scanning, SARIF viewers. | SARIF 2.1.0. Rules `PAR001`-`PAR005` plus `PAR-MUT` for surviving mutants. Stable `partialFingerprints.parrotFingerprint` for alert dedupe. |
+| `github` | Inline annotations on a GitHub Actions step. | Workflow commands: `::error file=...,line=...,title=...::message` and `::warning`, plus a final `::notice` summary. |
+| `markdown` | Pull request comments and job summaries. | Summary, findings table, and surviving mutants with diffs. |
+
+All formats are written to stdout. Findings or survivors still set the exit
+code unless `--report-only` is passed.
+
 ## CI integration
 
+### GitHub Actions composite action
+
+The repository ships an `action.yml`. It installs `parrot-audit` with
+`cargo-binstall`, runs the audit in SARIF mode, uploads the report to code
+scanning, and applies the parrot exit code. It needs `security-events: write`
+for the upload.
+
 ```yaml
-# parrot must already be installed on the runner
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - uses: ghassan-gaidi/parrot@v0.2.0
+    with:
+      range: origin/${{ github.base_ref }}...HEAD
+      args: --static-only
+      # upload-sarif: "false"   # skip code scanning
+      # fail-on-findings: "false"  # report only, never fail the step
+```
+
+### Manual workflow
+
+```yaml
+# parrot must already be installed on the runner (cargo install --locked parrot-audit)
 - name: Static audit
   run: |
-    parrot diff origin/main...HEAD --static-only --format json > parrot-static.json || test $? -eq 1
+    parrot diff origin/main...HEAD --static-only --report-only --format sarif > parrot-static.sarif
+
+- name: Upload SARIF
+  if: always()
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: parrot-static.sarif
+    category: parrot
 
 - name: Mutation audit
   run: parrot diff origin/main...HEAD --fail-on-survivors
 ```
 
-JSON reports are written to stdout even when findings cause a non-zero exit, so
-save them with a step that allows the exit code or inspect the artifact
-afterward.
+`--report-only` is useful while adopting the tool: the report is still written
+and annotated, but the step stays green. JSON and SARIF reports are written to
+stdout even when findings cause a non-zero exit.

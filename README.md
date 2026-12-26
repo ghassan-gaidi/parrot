@@ -53,12 +53,29 @@ mutation [vitest]: baseline passed (12 tests, 640ms)
     passing tests: tests/pricing.test.ts > keeps the discount bounded
 ```
 
-## Quick start
+## Install
 
-Requires Rust 1.85+, Git, and your project's existing test runner.
+Requires Git and your project's existing test runner. The binary has no runtime
+dependencies beyond your test toolchain.
 
 ```sh
-cargo install --path .
+# From crates.io
+cargo install --locked parrot-audit
+
+# Or a prebuilt binary (fast, no compile)
+cargo binstall parrot-audit
+
+# Or build from source
+git clone https://github.com/ghassan-gaidi/parrot.git
+cd parrot && cargo install --path .
+```
+
+Prebuilt archives for Linux x86_64, macOS (Intel and Apple Silicon), and
+Windows x86_64 are attached to each GitHub release with SHA-256 checksums.
+
+## Quick start
+
+```sh
 cd /path/to/your/project
 
 parrot                              # working tree vs HEAD
@@ -68,6 +85,34 @@ parrot diff main..HEAD --fail-on-survivors
 ```
 
 **Catch tests that pass without proving anything — before they merge.**
+
+## GitHub Actions
+
+Add the audit to pull requests. The action installs Parrot, writes a SARIF
+report, uploads it to GitHub code scanning, and fails the step on findings:
+
+```yaml
+name: Test quality
+on: [pull_request]
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  parrot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ghassan-gaidi/parrot@v0.2.0
+        with:
+          range: origin/${{ github.base_ref }}...HEAD
+          args: --static-only --report-only
+```
+
+Use `--static-only` for a fast instant gate, or drop it to run mutation
+testing on changed production code. Add `--fail-on-survivors` when you want a
+blocking gate. `--report-only` keeps the check green while you trial it.
 
 ## What it catches
 
@@ -123,7 +168,11 @@ Bring the dependencies you already use. Parrot does not install or replace them.
 | `--dry-run` | Print the mutant plan and run nothing. |
 | `--max-mutants N` | Cap mutation work. Default: `25`; `0` disables it. |
 | `--fail-on-survivors` | Exit non-zero when any mutant survives. |
+| `--report-only` | Always exit `0` on a completed run, even with findings. |
 | `--format json` | Machine-readable output for CI. |
+| `--format sarif` | SARIF 2.1.0 for GitHub code scanning and other SARIF viewers. |
+| `--format github` | Inline workflow annotations (`::error`, `::warning`). |
+| `--format markdown` | Markdown summary for pull request comments. |
 
 Full reference: [docs/CLI.md](docs/CLI.md).
 
@@ -133,7 +182,8 @@ Full reference: [docs/CLI.md](docs/CLI.md).
 |---|---|
 | [docs/RULES.md](docs/RULES.md) | PAR001–PAR005: triggers, examples, fixes. |
 | [docs/MUTATION.md](docs/MUTATION.md) | Operators, isolation, timeouts, survivor workflow. |
-| [docs/CLI.md](docs/CLI.md) | Flags, ranges, exit codes, JSON shape, CI. |
+| [docs/CLI.md](docs/CLI.md) | Flags, ranges, exit codes, report formats, CI. |
+| [CHANGELOG.md](CHANGELOG.md) | Release history. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, modules, snapshots, extension points. |
 | [docs/CASE_STUDY.md](docs/CASE_STUDY.md) | Real-world audit of `sharkdp/fd` PR #2100, including a false-positive triage. |
 | [docs/CASE_STUDY_2.md](docs/CASE_STUDY_2.md) | Starlette and Zustand PR audits, the tool defects they exposed, and the fixes with before/after evidence. |

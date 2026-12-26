@@ -1,0 +1,46 @@
+name: Bug report
+description: A wrong finding, a missed finding, a crash, or a bad report.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Keep the example as small as you can.
+  - type: input
+    id: version
+    attributes:
+      label: Parrot version
+      description: Output of `parrot --version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language and runner
+      options:
+        - Rust / cargo test
+        - Python / pytest
+        - TypeScript or JavaScript / vitest
+        - TypeScript or JavaScript / jest
+        - Not language-specific
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: parrot diff main..HEAD --format json
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the rule ID, the report output, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: The smallest test or production snippet that shows the problem.
+      render: shell

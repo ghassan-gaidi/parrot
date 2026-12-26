@@ -407,6 +407,63 @@ fn usage_errors_exit_2() {
 }
 
 #[test]
+fn report_formats_and_report_only() {
+    let repo = Repo::staged("typescript", true);
+
+    let sarif = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "sarif"]);
+    assert_eq!(sarif.status.code(), Some(1));
+    let v: Value = serde_json::from_slice(&sarif.stdout).expect("valid SARIF");
+    assert_eq!(v["version"], "2.1.0");
+    let results = v["runs"][0]["results"].as_array().unwrap();
+    assert!(results.len() >= 5, "{v}");
+    assert!(results
+        .iter()
+        .all(|r| r["partialFingerprints"]["parrotFingerprint"]
+            .as_str()
+            .map(|f| f.len() == 16)
+            .unwrap_or(false)));
+
+    let gh = repo.run(&[
+        "diff",
+        "HEAD~1..HEAD",
+        "--static-only",
+        "--format",
+        "github",
+    ]);
+    assert_eq!(gh.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&gh.stdout);
+    assert!(
+        text.contains("::error file=") || text.contains("::warning file="),
+        "{text}"
+    );
+    assert!(text.contains("title=PAR"), "{text}");
+
+    let md = repo.run(&[
+        "diff",
+        "HEAD~1..HEAD",
+        "--static-only",
+        "--format",
+        "markdown",
+    ]);
+    assert_eq!(md.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&md.stdout);
+    assert!(text.contains("## Parrot test audit"), "{text}");
+    assert!(text.contains("### Static findings"), "{text}");
+
+    let report_only = repo.run(&[
+        "diff",
+        "HEAD~1..HEAD",
+        "--static-only",
+        "--format",
+        "json",
+        "--report-only",
+    ]);
+    assert_eq!(report_only.status.code(), Some(0));
+    let v = json(&report_only);
+    assert!(v["summary"]["findings"].as_u64().unwrap() >= 1);
+}
+
+#[test]
 fn diff_without_changes_is_clean() {
     let repo = Repo::staged("typescript", true);
     let out = repo.run(&["diff", "HEAD..HEAD", "--static-only", "--format", "json"]);

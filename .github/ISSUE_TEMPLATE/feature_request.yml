@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest a rule, operator, runner, language, or workflow integration.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What test-quality problem or workflow need is not covered today?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: A weak test or diff that the current version accepts, and what Parrot should report.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: alternative
+    attributes:
+      label: Alternatives considered
+      description: Other tools or approaches you tried, if any.

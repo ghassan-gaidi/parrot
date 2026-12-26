@@ -1,0 +1,83 @@
+name: Parrot test audit
+description: Diff-scoped static test lint and mutation testing. Reports findings and surviving mutants as code-scanning alerts.
+author: ghassan-gaidi
+
+branding:
+  icon: check-circle
+  color: purple
+
+inputs:
+  range:
+    description: Git range to audit, e.g. origin/main...HEAD. Leave empty to audit the working tree against HEAD.
+    required: false
+    default: ""
+  args:
+    description: Extra arguments passed to parrot, e.g. "--static-only --max-mutants 10".
+    required: false
+    default: ""
+  version:
+    description: parrot-audit version to install. Empty installs the latest release.
+    required: false
+    default: ""
+  sarif-file:
+    description: Path of the SARIF report written by the action.
+    required: false
+    default: parrot.sarif
+  upload-sarif:
+    description: Upload the SARIF report to GitHub code scanning. Requires the security-events write permission.
+    required: false
+    default: "true"
+  fail-on-findings:
+    description: Fail the step when parrot exits non-zero (findings, survivors with --fail-on-survivors, or a failed baseline).
+    required: false
+    default: "true"
+
+outputs:
+  exit-code:
+    description: Exit code returned by parrot.
+    value: ${{ steps.audit.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install cargo-binstall
+      uses: taiki-e/install-action@v2
+      with:
+        tool: cargo-binstall
+
+    - name: Install parrot
+      shell: bash
+      run: |
+        if [ -n "${{ inputs.version }}" ]; then
+          cargo binstall --no-confirm --locked "parrot-audit@${{ inputs.version }}"
+        else
+          cargo binstall --no-confirm --locked parrot-audit
+        fi
+
+    - name: Run parrot
+      id: audit
+      shell: bash
+      run: |
+        range="${{ inputs.range }}"
+        set +e
+        # --report-only keeps the step green while the report is written; the
+        # exit code is saved and applied in the last step.
+        parrot diff $range --format sarif --report-only ${{ inputs.args }} > "${{ inputs.sarif-file }}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ "$code" -ne 0 ]; then
+          cat "${{ inputs.sarif-file }}"
+        fi
+
+    - name: Upload SARIF to code scanning
+      if: ${{ inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: parrot
+
+    - name: Apply exit code
+      if: ${{ inputs.fail-on-findings == 'true' && steps.audit.outputs.exit-code != '0' }}
+      shell: bash
+      run: exit ${{ steps.audit.outputs.exit-code }}
