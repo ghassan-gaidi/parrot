@@ -6,6 +6,13 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Corrected the declared minimum Rust version to 1.90. The dependency tree
+  (tree-sitter 0.27) requires 1.90, so the CI minimum-version job failed on 1.85.
+- Made an integration test independent of CRLF line endings so it passes on
+  Windows.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
@@ -37,7 +44,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - `--report-only` flag: run normally but always exit `0` on a completed run.
   Use it for first-time CI adoption and for report-only pull requests.
 - `SECURITY.md`, `CONTRIBUTING.md`, issue templates, and a GitHub Actions CI
-  workflow (fmt, clippy, test on Linux, macOS, and Windows, plus MSRV 1.85).
+  workflow (fmt, clippy, test on Linux, macOS, and Windows, plus the minimum
+  supported Rust version).
 - GitHub Action (`action.yml`): installs `parrot-audit`, runs a diff audit,
   writes and uploads SARIF to code scanning, and applies the parrot exit code.
 - Release workflow for tagged versions: prebuilt Linux/macOS/Windows archives

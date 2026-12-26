@@ -65,7 +65,7 @@ cargo install --locked parrot-audit
 # Or a prebuilt binary (fast, no compile)
 cargo binstall parrot-audit
 
-# Or build from source
+# Or build from source (Rust 1.90 or newer)
 git clone https://github.com/ghassan-gaidi/parrot.git
 cd parrot && cargo install --path .
 ```

@@ -494,9 +494,10 @@ fn inline_ignore_comment_suppresses_matching_finding() {
     let repo = Repo::staged("typescript", false);
     let test_file = repo.path().join("src/calc.test.ts");
     let content = fs::read_to_string(&test_file).unwrap();
+    // Match the line without its newline: checkouts on Windows use CRLF.
     let patched = content.replace(
-        "    expect(subtotal(price, qty)).toBe(price * qty);\n",
-        "    // parrot-ignore PAR004 literal from the specification\n    expect(subtotal(price, qty)).toBe(price * qty);\n",
+        "    expect(subtotal(price, qty)).toBe(price * qty);",
+        "    // parrot-ignore PAR004 literal from the specification\n    expect(subtotal(price, qty)).toBe(price * qty);",
     );
     assert_ne!(content, patched);
     fs::write(&test_file, &patched).unwrap();

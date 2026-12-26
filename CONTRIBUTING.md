@@ -4,7 +4,7 @@ Thanks for helping improve Parrot. Issues and pull requests are welcome.
 
 ## Development setup
 
-Requirements: Rust 1.85 or newer, Git, and (for mutation tests on other
+Requirements: Rust 1.90 or newer, Git, and (for mutation tests on other
 projects) the target project's own test runner.
 
 ```sh
