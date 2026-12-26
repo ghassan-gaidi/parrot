@@ -11,6 +11,8 @@ struct TestCall<'a> {
     callback: Node<'a>,
     start_line: usize,
     end_line: usize,
+    /// `only`, `skip`, or `todo` when written as `it.only(...)` etc.
+    modifier: Option<String>,
 }
 
 pub fn extract_tests(file: &ParsedFile) -> Vec<TestFn> {
@@ -74,6 +76,10 @@ fn test_call<'a>(call: Node<'a>, src: &'a [u8]) -> Option<TestCall<'a>> {
             _ => {}
         }
     }
+    let modifier = ["only", "skip", "todo"]
+        .iter()
+        .find(|m| ftext.split('.').any(|seg| seg.trim() == **m))
+        .map(|m| m.to_string());
     Some(TestCall {
         base: base.to_string(),
         title: if title.is_empty() {
@@ -84,11 +90,16 @@ fn test_call<'a>(call: Node<'a>, src: &'a [u8]) -> Option<TestCall<'a>> {
         callback: callback?,
         start_line: start_line(call),
         end_line: end_line(call),
+        modifier,
     })
 }
 
 fn build_test(name: String, call: &TestCall<'_>, src: &[u8]) -> TestFn {
     let mut acc = Acc::default();
+    if let Some(modifier) = &call.modifier {
+        acc.skip_directives
+            .push((call.start_line, modifier.clone()));
+    }
     collect(call.callback, src, &mut acc);
     TestFn {
         name,
@@ -99,6 +110,9 @@ fn build_test(name: String, call: &TestCall<'_>, src: &[u8]) -> TestFn {
         mocks: acc.mocks,
         catch_only: acc.catch_only,
         snapshot_lines: acc.snapshot_lines,
+        tautology_lines: acc.tautology_lines,
+        swallowed_assertion_lines: acc.swallowed_assertion_lines,
+        skip_directives: acc.skip_directives,
     }
 }
 
@@ -109,6 +123,9 @@ struct Acc {
     mocks: Vec<Mock>,
     catch_only: bool,
     snapshot_lines: Vec<usize>,
+    tautology_lines: Vec<usize>,
+    swallowed_assertion_lines: Vec<usize>,
+    skip_directives: Vec<(usize, String)>,
 }
 
 fn collect(node: Node<'_>, src: &[u8], acc: &mut Acc) {
@@ -141,7 +158,9 @@ fn collect(node: Node<'_>, src: &[u8], acc: &mut Acc) {
 fn inspect_try(node: Node<'_>, src: &[u8], acc: &mut Acc) {
     let mut has_catch = false;
     let mut catch_asserts = false;
+    let mut catch_rethrows = false;
     let mut body_has_call = false;
+    let mut body_probe = Acc::default();
     for i in 0..node.named_child_count() {
         let Some(child) = node.named_child(i as u32) else {
             continue;
@@ -155,14 +174,24 @@ fn inspect_try(node: Node<'_>, src: &[u8], acc: &mut Acc) {
                 }
             }
             catch_asserts = !probe.assertions.is_empty();
+            let t = text(child, src);
+            catch_rethrows = t.contains("throw ") || t.contains("throw;") || t.contains("rethrow");
         } else if child.kind() == "statement_block" {
-            let mut probe = Acc::default();
-            collect(child, src, &mut probe);
-            body_has_call = !probe.calls.is_empty();
+            collect(child, src, &mut body_probe);
+            body_has_call = !body_probe.calls.is_empty();
         }
     }
     if has_catch && body_has_call && !catch_asserts {
         acc.catch_only = true;
+    }
+    // An assertion inside `try` whose `catch` neither rethrows nor asserts is
+    // swallowed: a failing expect() never fails the test.
+    if has_catch && !catch_asserts && !catch_rethrows {
+        for assertion in &body_probe.assertions {
+            if !matches!(assertion.kind, AssertionKind::NoThrow) {
+                acc.swallowed_assertion_lines.push(assertion.line);
+            }
+        }
     }
     acc.assertions.push(Assertion {
         kind: AssertionKind::NoThrow,
@@ -251,6 +280,16 @@ fn inspect_call(node: Node<'_>, src: &[u8], acc: &mut Acc) {
         if matches!(kind, AssertionKind::Snapshot) && added_snapshot {
             acc.snapshot_lines.push(start_line(node));
         }
+        if matches!(kind, AssertionKind::Equality) && matcher != "toHaveBeenCalledWith" {
+            if let (Some(actual), Some(expected_node)) = (equality_actual(node, src), expected_node)
+            {
+                let actual_norm = normalize(actual, src);
+                let expected_norm = normalize(expected_node, src);
+                if !actual_norm.is_empty() && actual_norm == expected_norm {
+                    acc.tautology_lines.push(start_line(node));
+                }
+            }
+        }
         acc.assertions.push(Assertion {
             kind,
             matcher,
@@ -268,6 +307,30 @@ fn inspect_call(node: Node<'_>, src: &[u8], acc: &mut Acc) {
             line: start_line(node),
         });
     }
+}
+
+/// The left-hand value of an equality assertion (`expect(actual)` first
+/// argument, or `assert.equal(actual, expected)` first argument).
+fn equality_actual<'a>(call: Node<'a>, src: &[u8]) -> Option<Node<'a>> {
+    let func = call.child_by_field_name("function")?;
+    if func.kind() == "member_expression" {
+        let object = func.child_by_field_name("object")?;
+        if object.kind() == "call_expression" {
+            let ofunc = object.child_by_field_name("function")?;
+            if text(ofunc, src).trim() == "expect" {
+                return object
+                    .child_by_field_name("arguments")
+                    .and_then(|a| a.named_child(0));
+            }
+        }
+        return None;
+    }
+    if text(func, src).trim_start().starts_with("assert") {
+        return call
+            .child_by_field_name("arguments")
+            .and_then(|a| a.named_child(0));
+    }
+    None
 }
 
 fn call_has_arg(call: Node<'_>) -> bool {

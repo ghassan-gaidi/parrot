@@ -57,9 +57,18 @@ pub fn evaluate(ctx: &RuleContext<'_>) -> Vec<Finding> {
     let mut out = Vec::new();
     par001(ctx, &mut out);
     par002(ctx, &mut out);
+    let before_par003 = out.len();
     par003(ctx, &mut out);
+    let par003_fired = out.len() > before_par003;
     par004(ctx, &mut out);
     par005(ctx, &mut out);
+    par006(ctx, &mut out);
+    par007(ctx, &mut out);
+    par008(ctx, &mut out);
+    // PAR010 would repeat a PAR003 finding for the same test.
+    if !par003_fired {
+        par010(ctx, &mut out);
+    }
     out
 }
 
@@ -303,6 +312,148 @@ fn par005(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
     }
 }
 
+fn par006(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
+    let t = ctx.test;
+    for line in &t.tautology_lines {
+        out.push(finding(
+            ctx,
+            "PAR006",
+            Severity::Error,
+            *line,
+            format!(
+                "test '{}' has a tautological assertion that can never fail",
+                t.name
+            ),
+            "compare the code's result against an independent expected value, not the same value or a constant".into(),
+        ));
+    }
+}
+
+fn par007(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
+    let t = ctx.test;
+    for line in &t.swallowed_assertion_lines {
+        out.push(finding(
+            ctx,
+            "PAR007",
+            Severity::Error,
+            *line,
+            format!(
+                "test '{}' puts an assertion inside try/catch that swallows the failure",
+                t.name
+            ),
+            "let the assertion failure fail the test; assert the error explicitly instead of catching everything".into(),
+        ));
+    }
+}
+
+fn par008(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
+    let t = ctx.test;
+    for (line, directive) in &t.skip_directives {
+        if !(ctx.file_is_new || ctx.added.contains(line)) {
+            continue;
+        }
+        let lower = directive.to_ascii_lowercase();
+        let what = if lower.split('.').any(|seg| seg.trim() == "only") || lower == "only" {
+            "focused (.only)".to_string()
+        } else {
+            format!("skipped or disabled ({})", directive.trim())
+        };
+        out.push(finding(
+            ctx,
+            "PAR008",
+            Severity::Warning,
+            *line,
+            format!("test '{}' is {} in this diff", t.name, what),
+            "remove the skip/focus directive, or link an issue that explains why the test is disabled".into(),
+        ));
+    }
+}
+
+/// Compare the tests in a changed test file against the base revision and report
+/// removed tests and tests with fewer assertions than before.
+pub fn par009_deleted_or_weakened(
+    file: &Path,
+    old_tests: &[TestFn],
+    new_tests: &[TestFn],
+    source_lines: &[String],
+) -> Vec<Finding> {
+    let file_str = file.to_string_lossy().replace('\\', "/");
+    let mut out = Vec::new();
+    // A test at the same position counts as a rename, not a removal.
+    let added: Vec<&TestFn> = new_tests
+        .iter()
+        .filter(|n| !old_tests.iter().any(|o| o.name == n.name))
+        .collect();
+    for old in old_tests {
+        match new_tests.iter().find(|t| t.name == old.name) {
+            None => {
+                let renamed = added
+                    .iter()
+                    .any(|n| n.start_line.abs_diff(old.start_line) <= 1);
+                if !renamed {
+                    out.push(Finding {
+                        rule: "PAR009".into(),
+                        severity: Severity::Warning,
+                        file: file_str.clone(),
+                        line: 1,
+                        test: old.name.clone(),
+                        message: format!("test '{}' was removed in this diff", old.name),
+                        suggestion: "restore the test, or explain the removal in the pull request"
+                            .into(),
+                        snippet: None,
+                    });
+                }
+            }
+            Some(new) => {
+                if old.assertions.len() > new.assertions.len() {
+                    out.push(Finding {
+                        rule: "PAR009".into(),
+                        severity: Severity::Warning,
+                        file: file_str.clone(),
+                        line: new.start_line,
+                        test: old.name.clone(),
+                        message: format!(
+                            "test '{}' has fewer assertions than before ({} -> {})",
+                            old.name,
+                            old.assertions.len(),
+                            new.assertions.len()
+                        ),
+                        suggestion:
+                            "keep the removed assertion, or add an equally strong replacement"
+                                .into(),
+                        snippet: source_lines
+                            .get(new.start_line.saturating_sub(1))
+                            .map(|s| s.trim().to_string()),
+                    });
+                }
+            }
+        }
+    }
+    out
+}
+
+fn par010(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
+    let t = ctx.test;
+    if t.mocks.is_empty() || t.assertions.is_empty() || t.calls.is_empty() {
+        return;
+    }
+    if !t.calls.iter().all(|c| t.mocks_named(&c.name)) {
+        return;
+    }
+    let line = t.mocks.iter().map(|m| m.line).min().unwrap_or(t.start_line);
+    out.push(finding(
+        ctx,
+        "PAR010",
+        Severity::Error,
+        line,
+        format!(
+            "test '{}' only exercises mocks; no project code runs under its assertions",
+            t.name
+        ),
+        "call the real implementation and assert its observable output or state".into(),
+    ));
+}
+
 /// Check for an inline `parrot-ignore` comment on the finding's line or the
 /// line above it. Returns the named rule IDs; an empty list suppresses all
 /// rules. A bare `parrot-ignore` before free text suppresses every rule.
@@ -404,6 +555,9 @@ mod tests {
             mocks: vec![],
             catch_only: false,
             snapshot_lines: vec![],
+            tautology_lines: vec![],
+            swallowed_assertion_lines: vec![],
+            skip_directives: vec![],
         };
         let prod = vec![ProductionRef {
             path: std::path::PathBuf::from("src/calc.ts"),

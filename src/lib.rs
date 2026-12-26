@@ -128,10 +128,8 @@ pub fn run(options: Options) -> Result<Report> {
 
     let mut findings: Vec<Finding> = Vec::new();
     let mut suppressed_findings = 0usize;
+    let base_rev = base_revision(&options.mode);
     for analysis in &analyses {
-        if analysis.tests.is_empty() {
-            continue;
-        }
         let source_lines: Vec<String> = analysis
             .parsed
             .source
@@ -172,6 +170,115 @@ pub fn run(options: Options) -> Result<Report> {
                     }
                 }
                 findings.push(finding);
+            }
+        }
+        // PAR009: removed or weakened tests compared with the base revision.
+        if config.rule("PAR009") != Some(RuleSetting::Off) && !analysis.diff.is_new_file() {
+            if let Some(base) = base_rev.as_deref() {
+                let old_path = analysis
+                    .diff
+                    .old_path
+                    .as_deref()
+                    .unwrap_or(&analysis.diff.path);
+                if let Some(old_src) = repo.read_at(base, old_path) {
+                    if let Ok(old_parsed) = ParsedFile::parse(&old_src, analysis.parsed.language) {
+                        let old_tests = old_parsed.extract_tests();
+                        let new_tests = analysis.parsed.extract_tests();
+                        for mut finding in rules::par009_deleted_or_weakened(
+                            &analysis.diff.path,
+                            &old_tests,
+                            &new_tests,
+                            &source_lines,
+                        ) {
+                            match config.rule(&finding.rule) {
+                                Some(RuleSetting::Off) => continue,
+                                Some(RuleSetting::Warning) => finding.severity = Severity::Warning,
+                                Some(RuleSetting::Error) => finding.severity = Severity::Error,
+                                None => {}
+                            }
+                            findings.push(finding);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // PAR009 for deleted test files (which do not appear in `analyses`).
+    if config.rule("PAR009") != Some(RuleSetting::Off) {
+        if let Some(base) = base_rev.as_deref() {
+            for diff in &diffs {
+                if diff.kind != git::ChangeKind::Deleted || !git::is_test_path(&diff.path) {
+                    continue;
+                }
+                let Some(language) = Language::from_path(&diff.path) else {
+                    continue;
+                };
+                let Some(old_src) = repo.read_at(base, &diff.path) else {
+                    continue;
+                };
+                let Ok(old_parsed) = ParsedFile::parse(&old_src, language) else {
+                    continue;
+                };
+                let old_tests = old_parsed.extract_tests();
+                for mut finding in
+                    rules::par009_deleted_or_weakened(&diff.path, &old_tests, &[], &[])
+                {
+                    match config.rule(&finding.rule) {
+                        Some(RuleSetting::Off) => continue,
+                        Some(RuleSetting::Warning) => finding.severity = Severity::Warning,
+                        Some(RuleSetting::Error) => finding.severity = Severity::Error,
+                        None => {}
+                    }
+                    findings.push(finding);
+                }
+            }
+        }
+    }
+    // PAR011: production functions changed, but no test changed. Off by default.
+    if matches!(
+        config.rule("PAR011"),
+        Some(RuleSetting::Warning | RuleSetting::Error)
+    ) {
+        let test_touched = analyses.iter().any(|a| {
+            !a.tests.is_empty() || (git::is_test_path(&a.diff.path) && !a.diff.added.is_empty())
+        });
+        if !test_touched {
+            let severity = if config.rule("PAR011") == Some(RuleSetting::Error) {
+                Severity::Error
+            } else {
+                Severity::Warning
+            };
+            for analysis in &analyses {
+                if git::is_test_path(&analysis.diff.path) {
+                    continue;
+                }
+                for function in &analysis.functions {
+                    if function.is_test
+                        || !overlaps(&analysis.diff.added, function.start_line, function.end_line)
+                    {
+                        continue;
+                    }
+                    let line = analysis
+                        .diff
+                        .added
+                        .iter()
+                        .copied()
+                        .find(|l| *l >= function.start_line && *l <= function.end_line)
+                        .unwrap_or(function.start_line);
+                    findings.push(Finding {
+                        rule: "PAR011".into(),
+                        severity,
+                        file: analysis.diff.path.to_string_lossy().replace('\\', "/"),
+                        line,
+                        test: String::new(),
+                        message: format!(
+                            "production function '{}' changed in this diff, but no test changed",
+                            function.short_name()
+                        ),
+                        suggestion: "add or update a test for the changed behavior, or set PAR011 = \"off\" in .parrot.toml for refactors".into(),
+                        snippet: source_lines_of(&analysis.parsed.source, line),
+                    });
+                }
             }
         }
     }
@@ -438,6 +545,31 @@ pub fn run(options: Options) -> Result<Report> {
             suppressed_survivors,
         },
     })
+}
+
+/// Base revision of the diff for PAR009 comparisons.
+fn base_revision(mode: &DiffMode) -> Option<String> {
+    match mode {
+        DiffMode::WorkingTree => Some("HEAD".to_string()),
+        DiffMode::Range(r) => {
+            let left = r
+                .split_once("...")
+                .or_else(|| r.split_once(".."))
+                .map(|(left, _)| left.trim())?;
+            if left.is_empty() {
+                None
+            } else {
+                Some(left.to_string())
+            }
+        }
+    }
+}
+
+fn source_lines_of(source: &str, line: usize) -> Option<String> {
+    source
+        .lines()
+        .nth(line.saturating_sub(1))
+        .map(|s| s.trim().to_string())
 }
 
 fn overlaps(added: &[usize], start: usize, end: usize) -> bool {

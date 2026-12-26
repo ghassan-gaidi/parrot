@@ -15,19 +15,25 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
         let Some(child) = node.named_child(i as u32) else {
             continue;
         };
-        let func = if child.kind() == "decorated_definition" {
-            (0..child.named_child_count())
+        let (func, decorators) = if child.kind() == "decorated_definition" {
+            let func = (0..child.named_child_count())
                 .filter_map(|j| child.named_child(j as u32))
-                .find(|n| n.kind() == "function_definition")
+                .find(|n| n.kind() == "function_definition");
+            let decorators: Vec<(usize, String)> = (0..child.named_child_count())
+                .filter_map(|j| child.named_child(j as u32))
+                .filter(|n| n.kind() == "decorator")
+                .map(|n| (start_line(n), text(n, src).trim().to_string()))
+                .collect();
+            (func, decorators)
         } else if child.kind() == "function_definition" {
-            Some(child)
+            (Some(child), Vec::new())
         } else {
-            None
+            (None, Vec::new())
         };
         if let Some(func) = func {
             if let Some((name, is_test)) = function_identity(func, src) {
                 if is_test {
-                    out.push(build_test(func, name, src));
+                    out.push(build_test(func, name, src, &decorators));
                 }
             }
         }
@@ -56,8 +62,13 @@ fn function_identity(func: Node<'_>, src: &[u8]) -> Option<(String, bool)> {
     Some((parts.join("::"), is_test))
 }
 
-fn build_test(func: Node<'_>, name: String, src: &[u8]) -> TestFn {
+fn build_test(func: Node<'_>, name: String, src: &[u8], decorators: &[(usize, String)]) -> TestFn {
     let mut acc = Acc::default();
+    for (line, dec) in decorators {
+        if dec.contains("skip") || dec.contains("xfail") {
+            acc.skip_directives.push((*line, dec.clone()));
+        }
+    }
     collect(func, src, &mut acc);
     TestFn {
         name,
@@ -68,6 +79,9 @@ fn build_test(func: Node<'_>, name: String, src: &[u8]) -> TestFn {
         mocks: acc.mocks,
         catch_only: acc.catch_only,
         snapshot_lines: acc.snapshot_lines,
+        tautology_lines: acc.tautology_lines,
+        swallowed_assertion_lines: acc.swallowed_assertion_lines,
+        skip_directives: acc.skip_directives,
     }
 }
 
@@ -78,6 +92,9 @@ struct Acc {
     mocks: Vec<Mock>,
     catch_only: bool,
     snapshot_lines: Vec<usize>,
+    tautology_lines: Vec<usize>,
+    swallowed_assertion_lines: Vec<usize>,
+    skip_directives: Vec<(usize, String)>,
 }
 
 fn collect(node: Node<'_>, src: &[u8], acc: &mut Acc) {
@@ -105,6 +122,20 @@ fn inspect_assert(node: Node<'_>, src: &[u8], acc: &mut Acc) {
         return;
     };
     let (kind, expected, expected_raw) = classify_condition(cond, src);
+    let cond_text = text(cond, src).trim();
+    let mut tautology = matches!(cond_text, "True" | "1");
+    if kind == AssertionKind::Equality {
+        if let Some((left, right)) = equality_operands(cond) {
+            let left_norm = normalize(left, src);
+            let right_norm = normalize(right, src);
+            if !left_norm.is_empty() && left_norm == right_norm {
+                tautology = true;
+            }
+        }
+    }
+    if tautology {
+        acc.tautology_lines.push(start_line(node));
+    }
     acc.assertions.push(Assertion {
         kind,
         matcher: "assert".into(),
@@ -112,6 +143,21 @@ fn inspect_assert(node: Node<'_>, src: &[u8], acc: &mut Acc) {
         expected,
         expected_raw,
     });
+}
+
+/// Operands of a Python equality comparison (`assert x == y`).
+fn equality_operands<'a>(cond: Node<'a>) -> Option<(Node<'a>, Node<'a>)> {
+    match cond.kind() {
+        "comparison_operator" => Some((
+            cond.named_child(0)?,
+            cond.named_child(cond.named_child_count().saturating_sub(1) as u32)?,
+        )),
+        "binary_operator" => Some((
+            cond.child_by_field_name("left")?,
+            cond.child_by_field_name("right")?,
+        )),
+        _ => None,
+    }
 }
 
 fn classify_condition(
@@ -245,6 +291,25 @@ fn inspect_call(node: Node<'_>, src: &[u8], acc: &mut Acc) {
         } else {
             None
         };
+        if kind == AssertionKind::Equality {
+            if let (Some(a), Some(b)) = (
+                args.and_then(|a| a.named_child(0)),
+                args.and_then(|a| a.named_child(1)),
+            ) {
+                let left = normalize(a, src);
+                let right = normalize(b, src);
+                if !left.is_empty() && left == right {
+                    acc.tautology_lines.push(start_line(node));
+                }
+            }
+        }
+        if last == "assertTrue" {
+            if let Some(arg) = args.and_then(|a| a.named_child(0)) {
+                if matches!(text(arg, src).trim(), "True" | "1") {
+                    acc.tautology_lines.push(start_line(node));
+                }
+            }
+        }
         acc.assertions.push(Assertion {
             kind,
             matcher: last.clone(),
@@ -302,6 +367,10 @@ fn inspect_call(node: Node<'_>, src: &[u8], acc: &mut Acc) {
             expected_raw: None,
         });
         acc.snapshot_lines.push(start_line(node));
+    }
+
+    if (last == "skip" && ftext.contains("pytest")) || last == "skipTest" {
+        acc.skip_directives.push((start_line(node), last.clone()));
     }
 
     if !last.is_empty() && !IGNORED.contains(&last.as_str()) {
@@ -379,7 +448,9 @@ fn raises_pins_message(node: Node<'_>, src: &[u8]) -> bool {
 fn inspect_try(node: Node<'_>, src: &[u8], acc: &mut Acc) {
     let mut has_handler = false;
     let mut handler_asserts = false;
+    let mut handler_reraises = false;
     let mut body_calls = false;
+    let mut body_probe = Acc::default();
     for i in 0..node.named_child_count() {
         let Some(child) = node.named_child(i as u32) else {
             continue;
@@ -393,10 +464,10 @@ fn inspect_try(node: Node<'_>, src: &[u8], acc: &mut Acc) {
                 }
             }
             handler_asserts = !probe.assertions.is_empty();
+            handler_reraises = text(child, src).contains("raise");
         } else if child.kind() == "block" {
-            let mut probe = Acc::default();
-            collect(child, src, &mut probe);
-            body_calls = !probe.calls.is_empty();
+            collect(child, src, &mut body_probe);
+            body_calls = !body_probe.calls.is_empty();
         }
     }
     if has_handler && body_calls && !handler_asserts {
@@ -408,6 +479,15 @@ fn inspect_try(node: Node<'_>, src: &[u8], acc: &mut Acc) {
             expected: None,
             expected_raw: None,
         });
+    }
+    // Assertions inside `try` with an `except` that neither re-raises nor
+    // asserts are swallowed: a failing assertion never fails the test.
+    if has_handler && !handler_asserts && !handler_reraises {
+        for assertion in &body_probe.assertions {
+            if !matches!(assertion.kind, AssertionKind::NoThrow) {
+                acc.swallowed_assertion_lines.push(assertion.line);
+            }
+        }
     }
 }
 
@@ -580,6 +660,38 @@ fn walk_returns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn detects_tautology_swallowed_and_skip() {
+        let src = r#"
+import pytest
+
+def test_tautology():
+    assert 2 == 2
+
+def test_swallowed():
+    try:
+        assert add(1, 2) == 4
+    except Exception:
+        pass
+
+@pytest.mark.skip
+def test_skipped():
+    assert add(1, 2) == 3
+
+def test_clean():
+    assert add(1, 2) == 3
+"#;
+        let parsed = ParsedFile::parse(src, Language::Python).unwrap();
+        let tests = parsed.extract_tests();
+        let by = |name: &str| tests.iter().find(|t| t.name == name).unwrap();
+        assert!(!by("test_tautology").tautology_lines.is_empty());
+        assert!(!by("test_swallowed").swallowed_assertion_lines.is_empty());
+        assert!(!by("test_skipped").skip_directives.is_empty());
+        assert!(by("test_clean").tautology_lines.is_empty());
+        assert!(by("test_clean").swallowed_assertion_lines.is_empty());
+        assert!(by("test_clean").skip_directives.is_empty());
+    }
 
     #[test]
     fn recognizes_patch_object_target() {

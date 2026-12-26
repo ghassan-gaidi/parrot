@@ -273,6 +273,12 @@ pub struct TestFn {
     pub catch_only: bool,
     /// Lines of newly added inline snapshots / multi-line output blobs.
     pub snapshot_lines: Vec<usize>,
+    /// Lines of tautological assertions (`expect(true).toBe(true)`, `x == x`).
+    pub tautology_lines: Vec<usize>,
+    /// Lines of assertions inside try/catch whose handler swallows the failure.
+    pub swallowed_assertion_lines: Vec<usize>,
+    /// Skip/focus/ignore directives: (line, directive text).
+    pub skip_directives: Vec<(usize, String)>,
 }
 
 impl TestFn {
@@ -674,6 +680,9 @@ mod tests {
             mocks: vec![],
             catch_only: false,
             snapshot_lines: vec![],
+            tautology_lines: vec![],
+            swallowed_assertion_lines: vec![],
+            skip_directives: vec![],
         };
         test.calls.push(Call {
             name: "assert_output".into(),

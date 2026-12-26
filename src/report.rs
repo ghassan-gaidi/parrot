@@ -160,6 +160,36 @@ fn rule_descriptions() -> Vec<(&'static str, &'static str, &'static str)> {
             "Inline snapshot or large output blob accepted without a reviewed fixture.",
         ),
         (
+            "PAR006",
+            "error",
+            "Tautological assertion that compares a value with itself or a constant.",
+        ),
+        (
+            "PAR007",
+            "error",
+            "Assertion inside try/catch that swallows the failure.",
+        ),
+        (
+            "PAR008",
+            "warning",
+            "Added skip, focus, or ignore directive on a test.",
+        ),
+        (
+            "PAR009",
+            "warning",
+            "Test removed or weakened compared with the base revision.",
+        ),
+        (
+            "PAR010",
+            "error",
+            "Test only exercises mocks; no project code runs under its assertions.",
+        ),
+        (
+            "PAR011",
+            "warning",
+            "Production function changed in the diff, but no test changed.",
+        ),
+        (
             "PAR-MUT",
             "warning",
             "Mutant survived: changed behavior is not constrained by the tests.",

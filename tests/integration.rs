@@ -95,6 +95,15 @@ fn rules(v: &Value) -> Vec<String> {
         .collect()
 }
 
+fn findings_for_rule<'a>(v: &'a Value, rule: &str) -> Vec<&'a Value> {
+    v["static_findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule"] == rule)
+        .collect()
+}
+
 fn findings_for<'a>(v: &'a Value, needle: &str) -> Vec<&'a Value> {
     v["static_findings"]
         .as_array()
@@ -461,6 +470,93 @@ fn report_formats_and_report_only() {
     assert_eq!(report_only.status.code(), Some(0));
     let v = json(&report_only);
     assert!(v["summary"]["findings"].as_u64().unwrap() >= 1);
+}
+
+#[test]
+fn cheat_rules_cover_par006_to_par010() {
+    let repo = Repo::staged("cheats", true);
+    let out = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let v = json(&out);
+    for rule in ["PAR006", "PAR007", "PAR008", "PAR009", "PAR010"] {
+        assert!(
+            !findings_for_rule(&v, rule).is_empty(),
+            "{rule} missing: {v}"
+        );
+    }
+    assert!(
+        findings_for(&v, "clean control").is_empty(),
+        "clean control was flagged: {v}"
+    );
+    assert!(
+        findings_for_rule(&v, "PAR009")
+            .iter()
+            .any(|f| f["test"].as_str().unwrap().contains("removed test")),
+        "removed test not reported: {v}"
+    );
+    assert!(
+        findings_for_rule(&v, "PAR009")
+            .iter()
+            .any(|f| f["test"].as_str().unwrap().contains("weakened test")),
+        "weakened test not reported: {v}"
+    );
+    assert!(
+        findings_for(&v, "tautology equality")
+            .iter()
+            .any(|f| f["rule"] == "PAR006"),
+        "self-comparison not reported: {v}"
+    );
+    assert!(
+        findings_for(&v, "tautology literal")
+            .iter()
+            .any(|f| f["rule"] == "PAR006"),
+        "constant comparison not reported: {v}"
+    );
+    assert!(
+        findings_for(&v, "swallowed assertion")
+            .iter()
+            .any(|f| f["rule"] == "PAR007"),
+        "swallowed assertion not reported: {v}"
+    );
+    assert!(
+        findings_for(&v, "skipped test")
+            .iter()
+            .any(|f| f["rule"] == "PAR008"),
+        "skipped test not reported: {v}"
+    );
+    assert!(
+        findings_for(&v, "focused test")
+            .iter()
+            .any(|f| f["rule"] == "PAR008"),
+        "focused test not reported: {v}"
+    );
+    assert!(
+        findings_for(&v, "mock only test")
+            .iter()
+            .any(|f| f["rule"] == "PAR010"),
+        "mock-only test not reported: {v}"
+    );
+}
+
+#[test]
+fn par011_is_off_by_default_and_reports_production_only_changes_when_enabled() {
+    let repo = Repo::staged("prod_only", true);
+    let out = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "json"]);
+    assert_eq!(out.status.code(), Some(0));
+    let v = json(&out);
+    assert!(!rules(&v).contains(&"PAR011".to_string()), "{v}");
+
+    fs::write(
+        repo.path().join(".parrot.toml"),
+        "[rules]\nPAR011 = \"warning\"\n",
+    )
+    .unwrap();
+    let out = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--format", "json"]);
+    assert_eq!(out.status.code(), Some(1));
+    let v = json(&out);
+    let found = findings_for_rule(&v, "PAR011");
+    assert_eq!(found.len(), 1, "{v}");
+    assert!(found[0]["message"].as_str().unwrap().contains("value"));
 }
 
 #[test]

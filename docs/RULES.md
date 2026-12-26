@@ -1,9 +1,10 @@
 # Rules
 
-`parrot` evaluates five static rules against the **test functions touched by the
-diff** and the **production functions changed in the same diff**. Rules are
+`parrot` evaluates eleven static rules against the **test functions touched by
+the diff** and the **production functions changed in the same diff**. Rules are
 language-neutral: the AST layer lowers TypeScript, JavaScript, Python, and Rust
-into one test/assertion/mock model.
+into one test/assertion/mock model. `PAR009` also reads the base revision to
+compare removed or weakened tests.
 
 ## Scope
 
@@ -22,6 +23,12 @@ into one test/assertion/mock model.
 | `PAR003` | error | Is the changed function mocked instead of executed? |
 | `PAR004` | warning | Is the oracle a copy of the implementation? |
 | `PAR005` | warning | Is generated output accepted without a reviewed fixture? |
+| `PAR006` | error | Can the assertion ever fail (tautology)? |
+| `PAR007` | error | Does try/catch swallow the assertion failure? |
+| `PAR008` | warning | Was a skip, focus, or ignore directive added? |
+| `PAR009` | warning | Was a test removed or weakened versus the base revision? |
+| `PAR010` | error | Does the test only exercise mocks? |
+| `PAR011` | warning | Did production code change with no test change? (off by default) |
 
 ---
 
@@ -155,6 +162,120 @@ looks in the test file's sibling `__snapshots__` or `snapshots` directory for a
 such as `calc__test.snap`). A fixture for another test file does not count.
 Range mode reads fixtures from the right-hand revision, not from a dirty
 working tree.
+
+## PAR006 - Tautological assertion
+
+**Severity:** error
+
+Triggers when an equality assertion compares a value with itself or a
+constant in a way that can never fail.
+
+```ts
+// flagged
+expect(total(2, 3)).toBe(total(2, 3));
+expect(true).toBe(true);
+```
+
+```python
+# flagged
+assert 2 == 2
+assert True
+```
+
+```rust
+// flagged
+assert_eq!(add(1, 2), add(1, 2));
+assert!(true);
+```
+
+```ts
+// better: compare against an independent expected value
+expect(total(2, 3)).toBe(6);
+```
+
+## PAR007 - Swallowed assertion
+
+**Severity:** error
+
+Triggers when an assertion sits inside `try` and the `catch`/`except` handler
+neither rethrows nor asserts. A failing assertion then never fails the test.
+
+```ts
+// flagged: the catch hides the failed expect()
+try {
+  expect(total(2, 3)).toBe(7);
+} catch (e) {
+  console.log(e);
+}
+```
+
+```ts
+// better: let the failure surface
+expect(total(2, 3)).toBe(6);
+```
+
+## PAR008 - Added skip or focus directive
+
+**Severity:** warning
+
+Triggers when the diff adds a directive that disables or narrows tests:
+`.skip`, `.only`, `.todo`, `@pytest.mark.skip`, `skipif`, `xfail`,
+`pytest.skip`, `skipTest`, or `#[ignore]`. Only directives on added lines or
+in new files are reported.
+
+```ts
+// flagged in the diff
+it.skip("charges tax", () => { ... });
+it.only("applies discount", () => { ... });
+```
+
+## PAR009 - Removed or weakened test
+
+**Severity:** warning
+
+Compares each changed test file against the base revision and reports tests
+that were deleted, test files that were deleted, and tests that now have fewer
+assertions than before. A test at the same position under a new name counts as
+a rename, not a removal.
+
+```diff
+-  it("rejects expired tokens", () => {
+-    expect(verify(token)).toBe(false);
+-  });
+```
+
+When the diff is a normal refactor, suppress with `parrot-ignore PAR009` or set
+`PAR009 = "off"` in `.parrot.toml`.
+
+## PAR010 - Mock-only test
+
+**Severity:** error
+
+Triggers when a test creates mocks and every call it makes targets one of those
+mocks, so no project code runs under its assertions. When `PAR003` already
+reports the same test for mocking the changed function, `PAR010` stays quiet.
+
+```ts
+// flagged: asserts on a vi.fn(), never on the real code
+const total = vi.fn().mockReturnValue(6);
+expect(total(2, 3)).toBe(6);
+```
+
+## PAR011 - Production change without test change
+
+**Severity:** warning (off by default)
+
+Triggers when the diff changes a production function and no test changed in
+the same diff. Enable it for repositories where agents tend to change code
+without adding tests:
+
+```toml
+[rules]
+PAR011 = "warning"
+```
+
+Some pull requests are pure refactors, which is why this rule is off by
+default. Its message names the changed function.
 
 ## Suppressing a finding
 

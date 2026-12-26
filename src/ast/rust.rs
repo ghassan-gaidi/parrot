@@ -17,7 +17,7 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
         };
         if child.kind() == "function_item" {
             let attrs = attributes(child, src);
-            let is_test = attrs.iter().any(|a| {
+            let is_test = attrs.iter().any(|(_, a)| {
                 a.contains("test")
                     || a.contains("rstest")
                     || a.contains("quickcheck")
@@ -28,12 +28,15 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
                 let mut acc = Acc::default();
                 let mut has_should_panic = false;
                 let mut pins_message = false;
-                for a in &attrs {
+                for (line, a) in &attrs {
                     if a.contains("should_panic") {
                         has_should_panic = true;
                         // `#[should_panic(expected = "...")]` pins the panic
                         // message, so it is a real behavioral assertion.
                         pins_message = a.contains("expected");
+                    }
+                    if a.contains("ignore") {
+                        acc.skip_directives.push((*line, a.trim().to_string()));
                     }
                 }
                 if let Some(body) = child.child_by_field_name("body") {
@@ -65,6 +68,9 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
                     mocks: acc.mocks,
                     catch_only: acc.catch_only,
                     snapshot_lines: acc.snapshot_lines,
+                    tautology_lines: acc.tautology_lines,
+                    swallowed_assertion_lines: acc.swallowed_assertion_lines,
+                    skip_directives: acc.skip_directives,
                 });
             }
         }
@@ -72,12 +78,12 @@ fn collect_tests(node: Node<'_>, src: &[u8], out: &mut Vec<TestFn>) {
     }
 }
 
-fn attributes(func: Node<'_>, src: &[u8]) -> Vec<String> {
+fn attributes(func: Node<'_>, src: &[u8]) -> Vec<(usize, String)> {
     let mut attrs = Vec::new();
     let mut current = func.prev_named_sibling();
     while let Some(node) = current {
         if node.kind() == "attribute_item" {
-            attrs.push(text(node, src).to_string());
+            attrs.push((start_line(node), text(node, src).to_string()));
         } else if node.kind() != "line_comment" {
             break;
         }
@@ -115,6 +121,9 @@ struct Acc {
     mocks: Vec<Mock>,
     catch_only: bool,
     snapshot_lines: Vec<usize>,
+    tautology_lines: Vec<usize>,
+    swallowed_assertion_lines: Vec<usize>,
+    skip_directives: Vec<(usize, String)>,
 }
 
 fn collect(node: Node<'_>, src: &[u8], acc: &mut Acc) {
@@ -237,6 +246,32 @@ fn inspect_macro(node: Node<'_>, src: &[u8], acc: &mut Acc) {
             "fail" | "panic" => (Some(AssertionKind::Raises), None, None),
             _ => (None, None, None),
         };
+
+    // Tautologies that can never fail.
+    match name.as_str() {
+        "assert" | "debug_assert" => {
+            let cond = first.trim();
+            let mut taut = cond == "true";
+            if let Some((left, right)) = cond.split_once("==") {
+                let l = flatten(left);
+                let r = flatten(right);
+                if !l.is_empty() && l == r {
+                    taut = true;
+                }
+            }
+            if taut {
+                acc.tautology_lines.push(line);
+            }
+        }
+        "assert_eq" | "debug_assert_eq" => {
+            let l = flatten(&raw_arg(0));
+            let r = flatten(&raw_arg(1));
+            if !l.is_empty() && l == r {
+                acc.tautology_lines.push(line);
+            }
+        }
+        _ => {}
+    }
 
     if let Some(kind) = kind {
         if kind == AssertionKind::Snapshot {
@@ -431,7 +466,7 @@ fn collect_functions(node: Node<'_>, src: &[u8], out: &mut Vec<FunctionSpan>) {
         };
         if child.kind() == "function_item" {
             let attrs = attributes(child, src);
-            let is_test = attrs.iter().any(|a| {
+            let is_test = attrs.iter().any(|(_, a)| {
                 a.contains("test")
                     || a.contains("rstest")
                     || a.contains("quickcheck")
@@ -526,4 +561,38 @@ fn tail_expression<'a>(body: Node<'a>, _src: &[u8]) -> Option<Node<'a>> {
         return None;
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_tautology_and_ignore_directive() {
+        let src = r#"
+#[test]
+fn tautology() {
+    assert_eq!(add(1, 2), add(1, 2));
+    assert!(true);
+}
+
+#[test]
+#[ignore]
+fn skipped() {
+    assert_eq!(add(1, 2), 3);
+}
+
+#[test]
+fn clean() {
+    assert_eq!(add(1, 2), 3);
+}
+"#;
+        let parsed = ParsedFile::parse(src, Language::Rust).unwrap();
+        let tests = parsed.extract_tests();
+        let by = |name: &str| tests.iter().find(|t| t.name == name).unwrap();
+        assert_eq!(by("tautology").tautology_lines.len(), 2);
+        assert!(!by("skipped").skip_directives.is_empty());
+        assert!(by("clean").tautology_lines.is_empty());
+        assert!(by("clean").skip_directives.is_empty());
+    }
 }

@@ -123,6 +123,12 @@ blocking gate. `--report-only` keeps the check green while you trial it.
 | `PAR003` | error | Tests that mock the changed production function, then assert on the mock. |
 | `PAR004` | warning | Expected values that repeat the implementation instead of an independent oracle. |
 | `PAR005` | warning | Inline snapshots or large output blobs with no reviewed fixture. |
+| `PAR006` | error | Tautological assertions that can never fail. |
+| `PAR007` | error | Assertions inside try/catch that swallow the failure. |
+| `PAR008` | warning | Added skip, focus, or ignore directives. |
+| `PAR009` | warning | Tests removed or weakened versus the base revision. |
+| `PAR010` | error | Tests that only exercise mocks, not project code. |
+| `PAR011` | warning | Production changed with no test change. Off by default. |
 
 Mutation testing flips boundaries, neutralizes guards, inverts conditions,
 replaces return values, and swaps arithmetic. A mutant that survives is behavior

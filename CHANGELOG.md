@@ -13,6 +13,27 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - Made an integration test independent of CRLF line endings so it passes on
   Windows.
 
+## [0.4.0] - 2026-12-26
+
+### Added
+
+- `PAR006` (error): tautological assertions that can never fail, such as
+  `expect(x).toBe(x)`, `expect(true).toBe(true)`, `assert x == x`,
+  `assert True`, `assert_eq!(x, x)`, and `assert!(true)`.
+- `PAR007` (error): assertions inside `try`/`catch` or `try`/`except` where the
+  handler swallows the failure instead of rethrowing or asserting.
+- `PAR008` (warning): skip, focus, or ignore directives added in the diff
+  (`.skip`, `.only`, `.todo`, `@pytest.mark.skip`, `skipif`, `xfail`,
+  `pytest.skip`, `skipTest`, `#[ignore]`).
+- `PAR009` (warning): tests removed or weakened compared with the base revision
+  (a test deleted, a test file deleted, or fewer assertions than before). A
+  test at the same position with a new name counts as a rename, not a removal.
+- `PAR010` (error): tests that only exercise mocks, with no project code running
+  under their assertions. Skipped when `PAR003` already reports the test.
+- `PAR011` (warning): production functions changed in the diff while no test
+  changed. Off by default; enable with `[rules] PAR011 = "warning"`.
+- SARIF rule metadata for all new rules.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
