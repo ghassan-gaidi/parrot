@@ -6,6 +6,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-27
+
 ### Fixed
 
 - **Data safety:** isolated test copies no longer hardlink to the original
