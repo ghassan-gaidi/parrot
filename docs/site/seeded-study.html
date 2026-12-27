@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seeded-corpus study: measured precision and recall - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html" class="active">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="seeded-corpus-study-measured-precision-and-recall">Seeded-corpus study: measured precision and recall</h1>
+<p>Run on <strong>2026-12-01</strong> with Parrot <strong>0.1.0</strong> against three repositories Parrot had
+never been pointed at before. Unlike the two case studies, every expected result
+here is known in advance: the weak tests, clean controls, and reference suites
+were written for this study.</p>
+<h2 id="question">Question</h2>
+<p>The earlier case studies produced anecdotal evidence. This study answers two
+measurable questions:</p>
+<ol>
+<li><strong>Static rules:</strong> given a test that is weak by construction, does Parrot flag
+   it, with the right rule? Given a test that is correct but looks similar, does
+   Parrot stay quiet?</li>
+<li><strong>Mutation stage:</strong> given a hand-enumerated set of known-bad mutations, does
+   Parrot generate them, and are the survivors it reports real test gaps rather
+   than equivalent mutants?</li>
+</ol>
+<h2 id="targets">Targets</h2>
+<p>All three were unseen by the tool; none appears in the earlier case studies.</p>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th style="text-align: right;">Stars</th>
+<th style="text-align: right;">Size</th>
+<th>License</th>
+<th>Stack</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/dtolnay/anyhow"><code>dtolnay/anyhow</code></a></td>
+<td style="text-align: right;">6,790</td>
+<td style="text-align: right;">1.1 MB</td>
+<td>Apache-2.0</td>
+<td>Rust / <code>cargo test</code></td>
+</tr>
+<tr>
+<td><a href="https://github.com/pallets/itsdangerous"><code>pallets/itsdangerous</code></a></td>
+<td style="text-align: right;">3,146</td>
+<td style="text-align: right;">0.9 MB</td>
+<td>BSD-3-Clause</td>
+<td>Python / <code>pytest</code>, src layout</td>
+</tr>
+<tr>
+<td><a href="https://github.com/unjs/ofetch"><code>unjs/ofetch</code></a></td>
+<td style="text-align: right;">5,430</td>
+<td style="text-align: right;">1.6 MB</td>
+<td>MIT</td>
+<td>TypeScript / <code>vitest</code></td>
+</tr>
+</tbody>
+</table>
+<p>Pinned base revisions:</p>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th>Base</th>
+<th>Static branch</th>
+<th>Partial branch</th>
+<th>Exhaustive branch</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>anyhow</td>
+<td><code>c89c9b8</code></td>
+<td><code>a1f9097</code></td>
+<td><code>1450282</code></td>
+<td><code>8871f7d</code></td>
+</tr>
+<tr>
+<td>itsdangerous</td>
+<td><code>672971d</code></td>
+<td><code>9ca2437</code></td>
+<td><code>40783f0</code></td>
+<td><code>9a56956</code></td>
+</tr>
+<tr>
+<td>ofetch</td>
+<td><code>1dbc37f</code></td>
+<td><code>6bd4289</code></td>
+<td><code>1791165</code></td>
+<td><code>ef92390</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="corpus-design">Corpus design</h2>
+<p>The seed files are committed under <a href="https://github.com/ghassan-gaidi/parrot/tree/main/studies/seeded_corpus"><code>studies/seeded_corpus/</code></a>.</p>
+<h3 id="static-corpus">Static corpus</h3>
+<p>Each repository received one branch that adds a small production module and a
+test file containing two labelled groups:</p>
+<ul>
+<li><strong><code>weak_*</code> / <code>weak …</code></strong> — one test per intended rule. Names encode the expected
+  rule (<code>weak_par003_patch_object</code> should be PAR003).</li>
+<li><strong><code>strong_*</code> / <code>strong …</code></strong> — near-miss controls: correct tests that use the
+  same APIs and often the same matchers as their weak neighbours.</li>
+</ul>
+<p>The static corpus is never executed (<code>--static-only</code>), but it is valid code that
+parses in its language. Counts:</p>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th style="text-align: right;">Weak cases</th>
+<th style="text-align: right;">Strong controls</th>
+<th>Rules covered</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>anyhow</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">6</td>
+<td>PAR001, PAR002, PAR004, PAR005</td>
+</tr>
+<tr>
+<td>itsdangerous</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">10</td>
+<td>PAR001–PAR005</td>
+</tr>
+<tr>
+<td>ofetch</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8</td>
+<td>PAR001–PAR005</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>25</strong></td>
+<td style="text-align: right;"><strong>24</strong></td>
+<td>PAR001–PAR005</td>
+</tr>
+</tbody>
+</table>
+<p>Strong controls included:</p>
+<ul>
+<li>equality against an independent literal;</li>
+<li>message-pinned raises (<code>pytest.raises(..., match=)</code>, <code>toThrow("…")</code>,
+  <code>should_panic(expected = "…")</code>);</li>
+<li>project assertion helpers (<code>assert_equal</code>, <code>assertIsPositive</code>, <code>assertTotal</code>);</li>
+<li>a truthy assertion <em>plus</em> a strong equality in the same test;</li>
+<li>a mock of a symbol that is not in the diff;</li>
+<li>general behavioral checks (<code>startswith</code>, <code>isinstance</code>, <code>toContain</code>,
+  <code>toBeGreaterThan</code>).</li>
+</ul>
+<h3 id="mutation-corpus">Mutation corpus</h3>
+<p>Each repository also received two branches sharing one seeded production
+function with three guards and three return values:</p>
+<pre><code class="language-python">def tier(amount: int) -&gt; int:
+    if amount &lt; 0:
+        return 0
+    if amount &gt;= 100:
+        return 10
+    if amount &gt;= 50:
+        return 5
+    return 1
+</code></pre>
+<p><strong>Partial suite</strong> — three tests: one boundary assertion (<code>tier(0) == 1</code>), one
+weak positivity assertion (<code>tier(120) &gt; 0</code>), and one call with no assertion.</p>
+<p><strong>Exhaustive suite</strong> — six assertions covering <code>-1, 0, 49, 50, 99, 100</code>. This is
+the ground truth: a mutant the exhaustive suite kills is a real behavioral
+change and therefore a real gap when the partial suite misses it.</p>
+<p>Hand-enumerated known-bad mutation classes, identical in all three languages:</p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th style="text-align: right;">Count</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Guard deletion (three early returns)</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>Boundary flip (<code>&lt;</code>→<code>&lt;=</code>, <code>&gt;=</code>→<code>&gt;</code> twice)</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>Condition inversion (three conditions)</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>Return-value zeroing (10, 5, 1)</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>Constant <code>1</code> → <code>0</code></td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>13</strong></td>
+</tr>
+</tbody>
+</table>
+<h2 id="static-results">Static results</h2>
+<pre><code class="language-sh">parrot diff &lt;base&gt;..seed-static --static-only --format json
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th style="text-align: right;">Weak</th>
+<th style="text-align: right;">TP</th>
+<th style="text-align: right;">FN</th>
+<th style="text-align: right;">FP (strong flagged)</th>
+<th style="text-align: right;">Wrong rule</th>
+<th style="text-align: right;">Time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>anyhow</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">16 ms</td>
+</tr>
+<tr>
+<td>itsdangerous</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">10 ms</td>
+</tr>
+<tr>
+<td>ofetch</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">9 ms</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>25</strong></td>
+<td style="text-align: right;"><strong>25</strong></td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;">—</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Recall: 25/25 = 100%</strong></li>
+<li><strong>Precision: 25/25 = 100%</strong> (no strong control was flagged)</li>
+<li><strong>Rule attribution: 25/25 = 100%</strong></li>
+</ul>
+<p>All five rules were exercised: PAR001 (8 cases), PAR002 (8), PAR003 (3),
+PAR004 (3), PAR005 (3).</p>
+<h3 id="before-the-fixes-in-this-study">Before the fixes in this study</h3>
+<p>The first static pass produced <strong>27 findings</strong>: the 25 weak cases plus two
+PAR004 findings on weak tests whose <em>intended</em> rule was PAR003. Those two were
+rule misattributions caused by the string-literal normalization bug described
+below. Finding-level precision was therefore <strong>25/27 = 92.6%</strong>, with recall
+still 100%. After the fix: 25 findings, 100% precision.</p>
+<p>This is the main caution about the headline numbers: a single normalization bug
+was enough to add 7.4 points of noise on a corpus this small.</p>
+<h2 id="mutation-results">Mutation results</h2>
+<pre><code class="language-sh">parrot diff &lt;base&gt;..seed-partial --max-mutants 100 --timeout-multiplier 5
+parrot diff &lt;base&gt;..seed-exhaustive --max-mutants 100 --timeout-multiplier 5
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th style="text-align: right;">Generated</th>
+<th style="text-align: right;">Partial killed</th>
+<th style="text-align: right;">Partial survived</th>
+<th style="text-align: right;">Exhaustive killed</th>
+<th style="text-align: right;">Survivors that are real gaps</th>
+<th style="text-align: right;">Equivalent survivors</th>
+<th style="text-align: right;">False kills</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>anyhow</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>itsdangerous</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>ofetch</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>39</strong></td>
+<td style="text-align: right;"><strong>24</strong></td>
+<td style="text-align: right;"><strong>15</strong></td>
+<td style="text-align: right;"><strong>39</strong></td>
+<td style="text-align: right;"><strong>15</strong></td>
+<td style="text-align: right;"><strong>0</strong></td>
+<td style="text-align: right;"><strong>0</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Generator coverage: 13/13 hand-listed classes in every repository</strong> (39/39).</li>
+<li><strong>Survivor precision: 15/15 = 100%</strong> — every reported survivor is killed by the
+  exhaustive reference suite, so none is equivalent.</li>
+<li><strong>Gap recall: 15/15 = 100%</strong> — every mutant the partial suite actually failed to
+  constrain was reported as a survivor.</li>
+<li><strong>False kills: 0</strong> — no mutant was reported killed by the partial suite that
+  the exhaustive suite failed to kill.</li>
+</ul>
+<p>Mutation wall time for 13 mutants, warm caches:</p>
+<table>
+<thead>
+<tr>
+<th>Repository</th>
+<th style="text-align: right;">Partial</th>
+<th style="text-align: right;">Exhaustive</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>anyhow</td>
+<td style="text-align: right;">4.56 s (13 mutants)</td>
+<td style="text-align: right;">4.68 s</td>
+</tr>
+<tr>
+<td>itsdangerous</td>
+<td style="text-align: right;">2.17 s</td>
+<td style="text-align: right;">2.22 s</td>
+</tr>
+<tr>
+<td>ofetch</td>
+<td style="text-align: right;">6.11 s</td>
+<td style="text-align: right;">5.84 s</td>
+</tr>
+</tbody>
+</table>
+<p>Gap recall is partly tautological: Parrot decides “survived” by running the
+suite, so a correct runner will by construction report every missed mutant. The
+value of the check is that it validates status parsing and isolation
+end-to-end — a parsing bug would show up as a false kill or a false survivor.</p>
+<h2 id="defects-found-and-fixed">Defects found and fixed</h2>
+<h3 id="1-par004-treated-unrelated-string-literals-as-mirrors">1. PAR004 treated unrelated string literals as mirrors</h3>
+<p>Python normalization rendered a string as <code>(string " mocked ")</code>. The generic
+<code>identifiers</code> helper then counted the node-kind token <code>string</code> as a shared
+identifier, so <code>"mocked"</code> and <code>"negative"</code> had the same operator skeleton and a
+0.5 identifier overlap — enough for <code>mirrors()</code> to fire.</p>
+<pre><code>PAR004  test_weak_par003_patch_object
+  oracle in test 'test_weak_par003_patch_object' mirrors the implementation of 'classify'
+  &gt; assert classify(1) == &quot;mocked&quot;
+</code></pre>
+<p>String literals are now normalized to their text in every language
+(<code>"mocked"</code> vs <code>"negative"</code> → different values, no mirror). This removed the two
+misattributions and has a unit regression test.</p>
+<h3 id="2-rust-integration-tests-were-scoped-to-zero-tests">2. Rust integration tests were scoped to zero tests</h3>
+<p>A mutant in production code built its scope from the changed test file. For
+<code>tests/seeded_partial.rs</code>, Parrot passed the file stem as a <strong>name filter</strong>:</p>
+<pre><code class="language-text">cargo test seeded_partial
+running 0 tests
+test result: ok. 0 passed ... 3 filtered out
+</code></pre>
+<p>Cargo matches test function paths, not file stems, so the baseline “passed” with
+zero tests and every mutant would have been reported as a survivor. Range mode
+now selects the integration target directly:</p>
+<pre><code class="language-text">cargo test --test seeded_partial
+running 3 tests
+</code></pre>
+<p>The baseline went from 0 to 3 tests, and a unit test covers the target
+selection. Re-running <code>sharkdp/fd</code> #2100 after this change scopes to the changed
+integration target (126 tests instead of the whole 291-test suite) and still
+kills 9/9 mutants.</p>
+<h3 id="3-src-layout-python-imported-the-original-checkout-not-the-snapshot">3. src-layout Python imported the original checkout, not the snapshot</h3>
+<p><code>uv pip install -e .</code> writes a <code>.pth</code> with an absolute path:</p>
+<pre><code class="language-text">/tmp/parrot-seed/itsdangerous/src
+</code></pre>
+<p>Inside Parrot's range-mode snapshot, <code>import itsdangerous</code> therefore resolved to
+the user's working tree instead of the revision under test. For itsdangerous
+this produced a collection error and a failed baseline (0 tests, exit 3), which
+at least failed safely; for a project without such an import error, mutants would
+have been tested against unmutated code.</p>
+<p>Pytest now gets <code>PYTHONPATH=&lt;tree&gt;/src:&lt;tree&gt;:&lt;existing&gt;</code> so the tree under test
+wins. The itsdangerous baseline then runs 3 tests and its mutants kill correctly.
+Starlette's earlier results were unaffected because its package lives at the repo
+root and <code>python -m pytest</code> puts the working directory first; the change was
+re-verified against Starlette (8 killed, 1 equivalent survivor).</p>
+<h2 id="what-these-numbers-do-and-do-not-mean">What these numbers do and do not mean</h2>
+<p><strong>They do mean:</strong></p>
+<ul>
+<li>On clear, labelled exemplars of all five rules, detection is exact: 25/25 weak
+  tests flagged with the right rule, 24/24 correct controls left alone.</li>
+<li>The mutation generator covers the full hand-enumerated operator class set for
+  this function shape, and its survivor reports are real gaps, not equivalence
+  noise (15/15).</li>
+<li>Three real defects were found and fixed because the corpus made expected
+  behavior explicit. Two of them could have produced silently wrong results.</li>
+</ul>
+<p><strong>They do not mean:</strong></p>
+<ul>
+<li><strong>100% precision in the wild.</strong> The corpus is author-designed, small (25 weak,
+  24 strong, 3 repos), and built from unambiguous cases. Natural code contains
+  ambiguous helpers, dynamically generated assertions, parameterized tests, and
+  framework magic that this corpus does not model.</li>
+<li><strong>100% recall against real weak tests.</strong> The weak cases were written to match
+  each rule's definition. Recall on tests that are weak in subtler ways is
+  unmeasured.</li>
+<li><strong>Mutation kill quality is proven.</strong> 39 mutants from one function shape per
+  language is a coverage check, not a benchmark of mutant quality.</li>
+<li><strong>Runners beyond cargo/pytest/vitest were exercised.</strong> Jest detection exists
+  but was not executed here.</li>
+<li><strong>Equivalent mutants are handled.</strong> This seeded function produced none. The
+  earlier Starlette audit did produce one, and Parrot reported it as a survivor.</li>
+</ul>
+<h2 id="reproducing">Reproducing</h2>
+<p>The seed files are in <a href="https://github.com/ghassan-gaidi/parrot/tree/main/studies/seeded_corpus"><code>studies/seeded_corpus/</code></a>, with
+one directory per repository. To recreate a run:</p>
+<ol>
+<li>Clone the repository and check out the pinned base revision.</li>
+<li>Install its dependencies (<code>cargo test --no-run</code>, <code>uv venv &amp;&amp; uv pip install -e .
+   pytest</code>, or <code>pnpm install</code>).</li>
+<li>Create one branch per variant from the base revision, copy the matching seed
+   files into the paths shown in
+   <a href="https://github.com/ghassan-gaidi/parrot/blob/main/studies/seeded_corpus/README.md"><code>studies/seeded_corpus/README.md</code></a>, and
+   append the production seed to the production file.</li>
+<li>Run the three commands above with <code>&lt;base&gt;..seed-static</code>, <code>&lt;base&gt;..seed-partial</code>,
+   and <code>&lt;base&gt;..seed-exhaustive</code>.</li>
+</ol>
+<p>Environment: Linux 7.3.0 x86_64, 8 CPUs, Rust 1.99.0, Python 3.13.14
+(uv 0.13.9), Node 22.22.3, pnpm 12.8.1, Parrot 0.1.0 release build.</p>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

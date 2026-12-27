@@ -481,7 +481,13 @@ impl Gen<'_> {
                 return;
             }
             let original = ast::text(child, self.src()).trim().to_string();
-            if matches!(original.as_str(), "0" | "Default::default()" | "()") {
+            // Neutral tail values are already what the mutant would replace them
+            // with; `None` -> `Default::default()` is an equivalent mutant.
+            if matches!(
+                original.as_str(),
+                "0" | "0.0" | "false" | "None" | "()" | "vec![]" | "Default::default()"
+            ) || is_string_literal(&original)
+            {
                 return;
             }
             self.push(
@@ -579,6 +585,13 @@ mod tests {
             .find(|m| m.operator == Operator::ReturnZero)
             .expect("tail return mutant");
         assert_eq!(tail.replacement, "Default::default()");
+    }
+
+    #[test]
+    fn rust_neutral_tail_return_is_not_mutated() {
+        let src = "fn name() -> Option<&'static str> {\n    None\n}\n";
+        let mutants = generate_for(src, Language::Rust, &[2]);
+        assert!(!mutants.iter().any(|m| m.operator == Operator::ReturnZero));
     }
 
     #[test]

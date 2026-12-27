@@ -31,18 +31,23 @@ whole-repository mutation tools.
 | `MUT_BOOL_FLIP` | Flips boolean literals `true`↔`false`. | `if (ok === true)` → `if (ok === false)` |
 | `MUT_EMPTY_STRING` | Replaces a returned string literal with `""`. | `return "gold"` → `return ""` |
 
-Already-neutral returns (`0`, `None`, `null`, `false`, `()`, …) and already-zero
-literals are not mutated. Rust tail expressions and concise arrow-function
-bodies count as implicit returns.
+Already-neutral returns (`0`, `None`, `null`, `false`, `()`, `""`, `vec![]`, …)
+and already-zero literals are not mutated, including Rust tail expressions such
+as `None` (which would otherwise become the equivalent `Default::default()`).
+Rust tail expressions and concise arrow-function bodies count as implicit
+returns.
 
 ## Execution model
 
 1. **Baseline.** The selected test scope runs once in an isolated copy. If it
    fails, mutation is skipped and the command exits `3`.
 2. **Per-mutant run.** Each mutant is applied inside a worker copy, the tests run,
-   and the original bytes are restored before the next mutant.
+   and the original bytes are restored before the next mutant. For Rust, a
+   scoped `cargo test --no-run` compile step runs first with its own 180 s budget,
+   so the per-mutant timeout only bounds test execution, not recompilation.
 3. **Classification.** A failing test run kills the mutant; a passing run means it
-   survived. Timeouts and setup failures are reported separately.
+   survived. A mutant that does not compile is killed with the failing test name
+   `compile error`. Timeouts and setup failures are reported separately.
 
 Timeouts are `max(1s, baseline duration × --timeout-multiplier)` (default
 multiplier `3`). Test commands run in their own process group, so a hung suite is

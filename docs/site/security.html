@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security policy - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html" class="active">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="security-policy">Security policy</h1>
+<h2 id="supported-versions">Supported versions</h2>
+<table>
+<thead>
+<tr>
+<th>Version</th>
+<th>Supported</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.2.x</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>&lt; 0.2</td>
+<td>No</td>
+</tr>
+</tbody>
+</table>
+<h2 id="reporting-a-vulnerability">Reporting a vulnerability</h2>
+<p>Report security issues privately through GitHub's
+<a href="https://github.com/ghassan-gaidi/parrot/security/advisories/new">private vulnerability reporting</a>.
+Do not open a public issue for a vulnerability.</p>
+<p>Please include:</p>
+<ul>
+<li>the affected version and operating system,</li>
+<li>the command line used,</li>
+<li>a minimal repository or fixture that reproduces the issue,</li>
+<li>what an attacker could do (for example, write outside the copy directory,
+  run an unexpected command, or leak local files).</li>
+</ul>
+<p>You can expect an acknowledgement within a few days and a fix or mitigation
+plan for confirmed issues. Parrot runs local code and the target project's
+own test runner, so running it on untrusted repositories has the same risk as
+running that project's tests yourself.</p>
+<h2 id="scope">Scope</h2>
+<p>In scope: the <code>parrot</code> binary, the library crate <code>parrot-audit</code>, and the
+composite GitHub Action in this repository.</p>
+<p>Out of scope: vulnerabilities in third-party runners (cargo, pytest, vitest,
+jest) or in the repository under test.</p>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

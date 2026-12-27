@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Real-world PR evaluation - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html" class="active">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="real-world-pr-evaluation">Real-world PR evaluation</h1>
+<p>This is the trust-gate evaluation for the 1.0.0 release: Parrot's static audit
+run on merged pull requests from public repositories, with every finding
+triaged by hand, plus mutation-mode runs on a subset of those PRs. The raw
+static data is under <code>studies/real_pr_eval/</code>:</p>
+<ul>
+<li><code>results.json</code> - the final 60-PR run (one entry per PR, with findings and
+  timing).</li>
+<li><code>results_before_fixes.json</code> - the first run on the same corpus, before the
+  defects it exposed were fixed.</li>
+<li><code>triage.json</code> - the verdict and reason for each finding in <code>results.json</code>.</li>
+</ul>
+<h2 id="corpus">Corpus</h2>
+<p>The harness <code>scripts/evaluate_prs.py</code> fetches merged PRs via the GitHub API,
+keeps those that touch at least one test file and at least one supported source
+file, checks out the PR's merge base and head in a shallow clone, and runs:</p>
+<pre><code class="language-sh">parrot diff BASE..HEAD --static-only --format json
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Language</th>
+<th>Repositories</th>
+<th style="text-align: right;">Merged PRs</th>
+<th style="text-align: right;">Findings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TypeScript / JavaScript</td>
+<td>ky, zustand, ofetch, zod, hono</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr>
+<td>Python</td>
+<td>httpx, multidict, itsdangerous, starlette, packaging</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">7</td>
+</tr>
+<tr>
+<td>Rust</td>
+<td>log, anyhow, thiserror, semver, bitflags</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">12</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td><strong>15</strong></td>
+<td style="text-align: right;"><strong>60</strong></td>
+<td style="text-align: right;"><strong>26</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Four PRs per repository are selected from recent merged PRs that touch tests,
+ordered by GitHub's "recently updated" search. Merge dates span 2019-2026; one
+old PR (<code>encode/httpx#1</code>, the 2019 initial import) appears because it was
+updated recently. Each PR's diff range matched the PR's changed files
+(<code>range_files_match: true</code> for all 60).</p>
+<h2 id="results-after-triage">Results after triage</h2>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th style="text-align: right;">Findings</th>
+<th style="text-align: right;">True positives</th>
+<th style="text-align: right;">False positives</th>
+<th style="text-align: right;">False-positive rate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PAR001 (no assertions / raises only)</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0%</td>
+</tr>
+<tr>
+<td>PAR002 (existence or truthiness only)</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0%</td>
+</tr>
+<tr>
+<td>PAR005 (unreviewed generated output)</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0%</td>
+</tr>
+<tr>
+<td>PAR009 (removed or weakened test)</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">50%</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>26</strong></td>
+<td style="text-align: right;"><strong>24</strong></td>
+<td style="text-align: right;"><strong>2</strong></td>
+<td style="text-align: right;"><strong>7.7%</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Finding-level false-positive rate: 2/26 = 7.7%</strong> (precision 92.3%).</li>
+<li><strong>PR-level:</strong> 50 of 60 PRs (83%) produced no findings. 10 PRs produced at
+  least one finding. One PR (<code>sindresorhus/ky#874</code>) produced only the two
+  false positives. The other 9 flagged PRs had at least one true positive.</li>
+<li><strong>Time-to-first-result:</strong> a single PR static run takes a median of
+  <strong>169 ms</strong> inside Parrot (p95 445 ms, max 868 ms). Process wall time
+  including startup has a median of <strong>182 ms</strong> (p95 470 ms, max 887 ms). All
+  60 PRs together took 13.2 s of Parrot run time. The median diff touched 2
+  scanned files (max 16).</li>
+<li><strong>Exit behavior:</strong> 50 runs exited 0 (no findings), 10 exited 1 (findings).</li>
+</ul>
+<h3 id="what-the-true-positives-are">What the true positives are</h3>
+<ul>
+<li><strong>PAR001 (14):</strong> 11 are Rust macro compile/smoke tests in <code>rust-lang/log</code>
+  (<code>tests/macros.rs</code>) that invoke <code>log!</code> and <code>all_log_macros!</code> without any
+  assertion. They match the rule definition (exercise code, no assertion) but
+  are low-value warnings for this repository. The other 3 are raises-only tests
+  (<code>pytest.raises</code> around a call, with no check on resulting state) in
+  <code>encode/httpx</code> and <code>aio-libs/multidict</code>; PAR001 deliberately covers
+  raises-only tests.</li>
+<li><strong>PAR002 (1):</strong> <code>dtolnay/anyhow#467</code> asserts
+  <code>assert!(m::f(1).is_ok())</code> - existence/truthiness only, by design.</li>
+<li><strong>PAR005 (7):</strong> 4 inline snapshots in a new zod test file (<code>zod#6828</code>), 3
+  hardcoded expected output blobs in httpx tests (<code>httpx#482</code>, <code>httpx#3672</code>)
+  with no snapshot fixture. The rule documentation explicitly includes inline
+  snapshots in new test files.</li>
+<li><strong>PAR009 (2):</strong> <code>httpx#1</code> rewrote <code>test_stream_response</code> from 6 assertions
+  to 3 (dropping <code>is_closed</code> and repeated-body checks); <code>zod#6832</code> rewrote a
+  test from 3 <code>expect</code> calls to 2 in a revert PR. Both are genuine count drops
+  worth reviewer attention.</li>
+</ul>
+<h3 id="the-false-positives">The false positives</h3>
+<p>Both are PAR009 warnings in <code>sindresorhus/ky#874</code>:</p>
+<ul>
+<li><code>RateLimit-Reset is treated the same as Retry-After</code> was reported as
+  removed. The PR replaced it with new RateLimit-Reset tests (for example
+  <code>RateLimit-Reset delay seconds are respected like Retry-After</code>) that carry
+  the same intent in different words. The name-similarity heuristic misses
+  that synonym rewrite.</li>
+<li><code>totalTimeout with retryOnTimeout: true caps total time across retries</code> was
+  reported as having fewer assertions (3 -&gt; 2). The PR merged two <code>t.true(...)</code>
+  invariants into one combined <code>&amp;&amp;</code> assertion. No check was removed; the count
+  is lower but the "weakened test" implication is wrong.</li>
+</ul>
+<p>Both are warning severity; the removal finding needs a synonym-aware rename
+check or cross-language token matching, and the fewer-assertions finding needs
+to recognize equivalent merged boolean conditions.</p>
+<h2 id="defects-the-evaluation-exposed-and-fixed">Defects the evaluation exposed and fixed</h2>
+<p>The first run on the same 60 PRs produced <strong>91 findings</strong> (PAR001 45, PAR009
+22, PAR002 17, PAR005 7). Triaging them exposed these parser defects, all
+fixed before the final run (91 -&gt; 26 findings):</p>
+<ul>
+<li>TypeScript/JavaScript matchers were incomplete: AVA <code>t.is</code>/<code>t.true</code>/
+  <code>t.throwsAsync</code>, chai <code>.deep.eq</code>, jest-dom <code>toBeInTheDocument</code>, and mock
+  matchers such as <code>toHaveBeenCalledOnce</code> were not recognized as assertions.
+  This produced most of the PAR001/PAR002 noise in ky, ofetch, hono, and
+  zustand.</li>
+<li>A <code>try/catch</code> inside a callback argument (for example an IIFE computing an
+  expected value) was counted as a catch-only assertion, inflating old
+  assertion counts in zustand and hiding the real count.</li>
+<li>Python decorators caused a decorated test to be extracted twice, with one
+  duplicate and a wrong name (httpx).</li>
+<li>Rust treated any attribute containing <code>test</code> as a test marker, so
+  <code>#[cfg(test)]</code> helper functions were audited as tests. Plain assertion
+  helpers (<code>assert(...)</code>) and same-file helpers (<code>case(...)</code>, <code>filter(...)</code>,
+  including transitive calls) were not recognized.</li>
+<li>PAR009 reported dynamically named tests (<code>&lt;anonymous at line:col&gt;</code>), renamed
+  tests, and tests moved to another changed test file as removals. It now uses
+  name similarity (including same position with a shared keyword and folding
+  into an existing test name) and a cross-file moved-test check.</li>
+</ul>
+<h2 id="survivor-accuracy-on-real-prs">Survivor accuracy on real PRs</h2>
+<p>The static corpus above ran in <code>--static-only</code> mode. To measure mutation
+survivors on real PRs, 25 merged PRs from the same corpus repositories were
+selected for mutation runs (dependencies installed in each checkout, baseline
+test command green). Two <code>unjs/ofetch</code> PRs were excluded because their
+baseline tests fail under the evaluation environment (Node 24 changed the 404
+status text and the 204 body), not because of the PR. The remaining <strong>23 PRs</strong>
+were measured with:</p>
+<pre><code class="language-sh">parrot diff BASE..HEAD --format json --no-cache --max-mutants 25 \
+  --timeout-multiplier 3 --fail-on none
+</code></pre>
+<p>The raw data is under <code>studies/real_pr_mutation/</code>:</p>
+<ul>
+<li><code>sample.json</code> - the 23 measured PRs and the 2 exclusions.</li>
+<li><code>results.json</code> - the final mutation-mode run per PR, with all mutants.</li>
+<li><code>results_before_fixes.json</code> - the run before the scope and neutral-tail
+  defects below were fixed (<code>bitflags#489</code> and <code>rust-lang/log#727</code>).</li>
+<li><code>full_suite.json</code> - each survivor re-run against the repository's full test
+  suite (<code>scripts/triage_survivors.py</code>).</li>
+<li><code>triage.json</code> - the hand verdict and reason for every survivor.</li>
+</ul>
+<h3 id="mutation-mode-results">Mutation-mode results</h3>
+<table>
+<thead>
+<tr>
+<th>Language</th>
+<th style="text-align: right;">PRs measured</th>
+<th style="text-align: right;">PRs with mutants</th>
+<th style="text-align: right;">Mutants</th>
+<th style="text-align: right;">Killed</th>
+<th style="text-align: right;">Survived</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TypeScript / JavaScript</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">35</td>
+<td style="text-align: right;">35</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>Python</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>Rust</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">51</td>
+<td style="text-align: right;">34</td>
+<td style="text-align: right;">17</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>23</strong></td>
+<td style="text-align: right;"><strong>15</strong></td>
+<td style="text-align: right;"><strong>126</strong></td>
+<td style="text-align: right;"><strong>109</strong></td>
+<td style="text-align: right;"><strong>17</strong></td>
+</tr>
+</tbody>
+</table>
+<p>All runs finished with <code>0</code> timed out and <code>0</code> skipped, using the default timeout
+multiplier (<code>3</code>). Wall time per PR with mutants ranged from 9 s to 81 s on a
+2-vCPU machine (median 34 s); most of that time is the first cold build or
+dependency setup in an isolated copy, not the mutants themselves.</p>
+<p>Eight PRs had no mutants in their diff (the added production lines contained no
+mutated operator or literal); they are kept in the results as measured runs
+with <code>0</code> mutants.</p>
+<h3 id="survivor-triage">Survivor triage</h3>
+<p>Each of the 17 survivors was applied to its PR head checkout and the
+repository's full test suite was run:</p>
+<table>
+<thead>
+<tr>
+<th>Verdict</th>
+<th style="text-align: right;">Survivors</th>
+<th style="text-align: right;">Share</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Real coverage gap (full suite still passes)</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">41%</td>
+</tr>
+<tr>
+<td>Equivalent mutant (no observable behavior change)</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">12%</td>
+</tr>
+<tr>
+<td>Scope-caused false survivor (full suite kills it)</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">47%</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>17</strong></td>
+<td style="text-align: right;"></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Real gaps (7):</strong> one in <code>rust-lang/log#727</code> (<code>into_kvs</code> returning <code>None</code>
+  instead of <code>Some(self)</code> drops structured key-values) and six in
+  <code>dtolnay/thiserror#459</code> (turbofish depth boundary, decrement, and four
+  <code>||</code>-to-<code>&amp;&amp;</code> flips in the <code>begin_expr</code> token chain). In each case the
+  repository's full suite still passes; the changed behavior is not pinned by
+  any test.</li>
+<li><strong>Equivalent (2):</strong> both are <code>MUT_BOOL_FLIP</code> mutants on the <code>false</code> return
+  values of <code>closes_turbofish</code> in <code>thiserror#459</code>. The value is only read when
+  the current token is <code>&gt;</code>, so the mutated branch cannot change the result.</li>
+<li><strong>Scope-caused (8):</strong> all in <code>rust-lang/log#727</code>. Parrot scoped Rust runs to
+  the changed test file (<code>tests/macros.rs</code>); the full suite also runs the unit
+  tests and <code>tests/integration.rs</code>, which kill all eight. The one real gap in
+  the same PR (M001) survives the full suite.</li>
+</ul>
+<p>On the labelled seeded corpus (<a href="seeded-study.html">SEEDED_STUDY.md</a>), survivor
+accuracy was 15/15 real gaps with 0 equivalents; on this real-PR subset it is
+7 real gaps, 2 equivalents, and 8 scope-caused false survivors out of 17. The
+real-PR result is smaller and noisier, and exposes the limitation below.</p>
+<h3 id="defects-the-mutation-evaluation-exposed-and-fixed">Defects the mutation evaluation exposed and fixed</h3>
+<ul>
+<li><strong>Rust integration-test scope.</strong> <code>src/tests/&lt;name&gt;.rs</code> (a unit-test module)
+  was treated as a cargo <code>--test &lt;name&gt;</code> target, so <code>bitflags#489</code> failed its
+  baseline with <code>no test target named iter_equal_names</code>. Nested fixtures such as
+  trybuild's <code>tests/ui/*.rs</code> were also treated as test-name filters, which runs
+  zero tests and can pass vacuously. <code>rust_scope</code> now uses <code>--test &lt;name&gt;</code> only
+  for a file directly inside <code>tests/</code>, uses a name filter for <code>src/</code> modules,
+  and ignores nested fixture files (falling back to the full suite).</li>
+<li><strong>Rust compile time counted against the test timeout.</strong> A mutant's crate
+  rebuild is much slower than the tests. <code>anyhow#452</code> timed out when the
+  baseline-scaled timeout covered compilation; Rust runs now compile first with
+  <code>cargo test --no-run</code> under a separate 180 s budget, and a compile failure is
+  reported as killed (<code>compile error</code>).</li>
+<li><strong>Equivalent neutral tail returns.</strong> <code>None</code> as a Rust tail expression was
+  mutated to <code>Default::default()</code>, which is also <code>None</code>. This produced one
+  equivalent survivor in <code>bitflags#489</code> and one in <code>log#727</code>. Neutral tail
+  values (<code>None</code>, <code>false</code>, <code>()</code>, <code>vec![]</code>, <code>0.0</code>, strings) are no longer
+  mutated. After the fix, <code>bitflags#489</code> has 6 mutants and 0 survivors, and
+  <code>log#727</code> has 9 mutants instead of 10.</li>
+</ul>
+<h2 id="limitations">Limitations</h2>
+<ul>
+<li>Triage was done by one reviewer (the author) using the rule definitions in
+  <a href="rules.html">RULES.md</a>. Findings that match a rule's documented definition
+  (raises-only tests, inline snapshots in new test files, smoke tests with no
+  assertions) are counted as true positives even when they are low-value.</li>
+<li>The static corpus is a convenience sample of 15 well-known libraries, 4 PRs
+  each; it is not a random sample of all merged PRs. The mutation subset (23
+  PRs) is smaller and depends on which checkouts had working dependencies in
+  the evaluation environment.</li>
+<li>Mutation mode scopes Rust runs to the changed test files only. When a PR
+  changes production code and only one test file, tests elsewhere in the suite
+  are not run, which produced 8 of the 17 survivors above (all false). The same
+  risk applies to JavaScript and Python when no test file changed and call-based
+  test selection does not find the tests.</li>
+<li>Two <code>ofetch</code> PRs could not be measured because their baseline tests fail on
+  Node 24 in the evaluation environment; they are listed in <code>sample.json</code>.</li>
+<li>The harness uses the GitHub search API and a shallow clone per repository;
+  the checkout is detached at each PR's head commit.</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<pre><code class="language-sh"># Static corpus. Requires gh (authenticated) and git; reuses /tmp/parrot-pr-eval.
+python3 scripts/evaluate_prs.py \
+  --parrot target/release/parrot \
+  --out studies/real_pr_eval/results.json \
+  --per-repo 4 --per-language 20
+
+# Mutation subset. Checkouts must have dependencies installed.
+python3 scripts/evaluate_mutation_prs.py \
+  --parrot target/release/parrot \
+  --sample studies/real_pr_mutation/sample.json \
+  --work /tmp/parrot-mut-eval \
+  --out studies/real_pr_mutation/results.json
+
+# Re-run every survivor against the repository's full suite.
+python3 scripts/triage_survivors.py \
+  --work /tmp/parrot-mut-eval \
+  --results studies/real_pr_mutation/results.json \
+  --out studies/real_pr_mutation/full_suite.json
+</code></pre>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rules - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html" class="active">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="rules">Rules</h1>
+<p><code>parrot</code> evaluates eleven static rules against the <strong>test functions touched by
+the diff</strong> and the <strong>production functions changed in the same diff</strong>. Rules are
+language-neutral: the AST layer lowers TypeScript, JavaScript, Python, and Rust
+into one test/assertion/mock model. <code>PAR009</code> also reads the base revision to
+compare removed or weakened tests.</p>
+<h2 id="scope">Scope</h2>
+<ul>
+<li>A test is checked when it is new or one of its lines was added.</li>
+<li>Production correlation looks across all changed files, so a test can live in a
+  different file from the function it exercises.</li>
+<li>Findings are sorted by file, line, rule, and test name for deterministic output.</li>
+<li><code>parrot check --static-only</code> runs this stage without any test execution.</li>
+</ul>
+<h2 id="overview">Overview</h2>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Severity</th>
+<th>Question it asks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PAR001</code></td>
+<td>error</td>
+<td>Does the test verify any state or value?</td>
+</tr>
+<tr>
+<td><code>PAR002</code></td>
+<td>warning</td>
+<td>Is the assertion only existence/truthiness?</td>
+</tr>
+<tr>
+<td><code>PAR003</code></td>
+<td>error</td>
+<td>Is the changed function mocked instead of executed?</td>
+</tr>
+<tr>
+<td><code>PAR004</code></td>
+<td>warning</td>
+<td>Is the oracle a copy of the implementation?</td>
+</tr>
+<tr>
+<td><code>PAR005</code></td>
+<td>warning</td>
+<td>Is generated output accepted without a reviewed fixture?</td>
+</tr>
+<tr>
+<td><code>PAR006</code></td>
+<td>error</td>
+<td>Can the assertion ever fail (tautology)?</td>
+</tr>
+<tr>
+<td><code>PAR007</code></td>
+<td>error</td>
+<td>Does try/catch swallow the assertion failure?</td>
+</tr>
+<tr>
+<td><code>PAR008</code></td>
+<td>warning</td>
+<td>Was a skip, focus, or ignore directive added?</td>
+</tr>
+<tr>
+<td><code>PAR009</code></td>
+<td>warning</td>
+<td>Was a test removed or weakened versus the base revision?</td>
+</tr>
+<tr>
+<td><code>PAR010</code></td>
+<td>error</td>
+<td>Does the test only exercise mocks?</td>
+</tr>
+<tr>
+<td><code>PAR011</code></td>
+<td>warning</td>
+<td>Did production code change with no test change? (off by default)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="par001-no-meaningful-assertion">PAR001 — No meaningful assertion</h2>
+<p><strong>Severity:</strong> error</p>
+<p>Triggers when a test calls code but has no assertions, or when every assertion
+only proves that something throws or does not throw. Error-theater tests verify
+that a path was reached, not that the result is correct.</p>
+<pre><code class="language-ts">// flagged: the call happened, but nothing was checked
+test(&quot;creates user&quot;, async () =&gt; {
+  await createUser({ name: &quot;Ada&quot; });
+});
+</code></pre>
+<pre><code class="language-ts">// better: assert observable state
+test(&quot;creates user&quot;, async () =&gt; {
+  const user = await createUser({ name: &quot;Ada&quot; });
+  expect(user.name).toBe(&quot;Ada&quot;);
+  expect(user.id).toBeDefined();
+});
+</code></pre>
+<p>If a test has no calls and no assertions, it is ignored rather than reported.</p>
+<p>Two precision exceptions apply. A test that calls a project assertion helper
+(<code>assert_output(...)</code>, <code>assertSnapshot(...)</code> — names starting with <code>assert_</code> or
+<code>assert</code> plus a capital letter) is not reported, because the helper's body is
+outside the static pass. A raise assertion that pins a message
+(<code>pytest.raises(..., match=...)</code>, <code>assertRaisesRegex</code>, <code>toThrow("message")</code>,
+<code>#[should_panic(expected = "...")]</code>) is treated as a real behavioral check, not
+as error theater.</p>
+<h2 id="par002-existence-only-assertion">PAR002 — Existence-only assertion</h2>
+<p><strong>Severity:</strong> warning</p>
+<p>Triggers when the only assertions are weak checks such as <code>not null</code>, <code>toBeTruthy</code>,
+<code>assert x</code>, or <code>assertIsNotNone</code>. These pass for many incorrect values.</p>
+<pre><code class="language-python"># flagged: any non-None result passes
+assert result is not None
+</code></pre>
+<pre><code class="language-python"># better: pin an independent expected value
+assert result == {&quot;id&quot;: 1, &quot;name&quot;: &quot;Ada&quot;}
+</code></pre>
+<p>A test is exempt when it also contains a strong assertion or a snapshot
+assertion. Assertions with a concrete compared value are strong.</p>
+<h2 id="par003-mocking-the-changed-function">PAR003 — Mocking the changed function</h2>
+<p><strong>Severity:</strong> error</p>
+<p>Triggers when a test mocks a production function changed in this diff and then
+asserts on the mocked call. The test is validating the mock, not the change.</p>
+<pre><code class="language-ts">// flagged when calculateTotal changed in this diff
+vi.mock(&quot;../src/pricing&quot;);
+expect(calculateTotal(cart)).toBe(42);
+</code></pre>
+<pre><code class="language-ts">// better: execute the real implementation against known inputs
+import { calculateTotal } from &quot;../src/pricing&quot;;
+expect(calculateTotal([{ price: 20, qty: 2 }])).toBe(40);
+</code></pre>
+<p>The rule understands direct function mocks, module mocks, <code>jest.spyOn</code>,
+<code>vi.mock</code>, Python <code>patch</code>/<code>patch.object</code>, <code>MagicMock</code>/<code>Mock</code>, and
+<code>mocker.patch</code>/<code>monkeypatch.setattr</code>.</p>
+<h2 id="par004-mirrored-oracle">PAR004 — Mirrored oracle</h2>
+<p><strong>Severity:</strong> warning</p>
+<p>Triggers when the expected value in an equality assertion has the same normalized
+shape as the changed function's return expression, or the same shape plus shared
+identifiers. Recomputing the implementation in the test makes the test tautological.</p>
+<pre><code class="language-ts">// production: return price - price * discount;
+// flagged: the oracle repeats the implementation
+expect(applyDiscount(100, 0.1)).toBe(100 - 100 * 0.1);
+</code></pre>
+<pre><code class="language-ts">// better: use an independent, reviewable expectation
+expect(applyDiscount(100, 0.1)).toBe(90);
+</code></pre>
+<p>The test must call the changed function. Arrow-function implicit returns, Rust
+tail expressions, and Python returns all participate.</p>
+<h2 id="par005-unreviewed-generated-output">PAR005 — Unreviewed generated output</h2>
+<p><strong>Severity:</strong> warning</p>
+<p>Triggers on an added inline snapshot or a large hardcoded multi-line output blob
+when the repository has no reviewed snapshot fixture, or when the test file is
+new. Accepting generated output freezes bugs instead of specifying behavior.</p>
+<pre><code class="language-ts">// flagged in a new test file with no reviewed fixture
+test(&quot;renders receipt&quot;, () =&gt; {
+  expect(renderReceipt(order)).toMatchInlineSnapshot(`
+    ...
+  `);
+});
+</code></pre>
+<pre><code class="language-ts">// better: either commit a reviewed fixture...
+expect(renderReceipt(order)).toMatchSnapshot();
+
+// ...or assert the properties that matter
+expect(renderReceipt(order)).toContain(&quot;Total: $42.00&quot;);
+</code></pre>
+<p>A reviewed fixture suppresses the finding for an existing test file. Parrot
+looks in the test file's sibling <code>__snapshots__</code> or <code>snapshots</code> directory for a
+<code>.snap</code> file named after the test file (<code>calc.test.ts.snap</code>, or an insta name
+such as <code>calc__test.snap</code>). A fixture for another test file does not count.
+Range mode reads fixtures from the right-hand revision, not from a dirty
+working tree.</p>
+<h2 id="par006-tautological-assertion">PAR006 - Tautological assertion</h2>
+<p><strong>Severity:</strong> error</p>
+<p>Triggers when an equality assertion compares a value with itself or a
+constant in a way that can never fail.</p>
+<pre><code class="language-ts">// flagged
+expect(total(2, 3)).toBe(total(2, 3));
+expect(true).toBe(true);
+</code></pre>
+<pre><code class="language-python"># flagged
+assert 2 == 2
+assert True
+</code></pre>
+<pre><code class="language-rust">// flagged
+assert_eq!(add(1, 2), add(1, 2));
+assert!(true);
+</code></pre>
+<pre><code class="language-ts">// better: compare against an independent expected value
+expect(total(2, 3)).toBe(6);
+</code></pre>
+<h2 id="par007-swallowed-assertion">PAR007 - Swallowed assertion</h2>
+<p><strong>Severity:</strong> error</p>
+<p>Triggers when an assertion sits inside <code>try</code> and the <code>catch</code>/<code>except</code> handler
+neither rethrows nor asserts. A failing assertion then never fails the test.</p>
+<pre><code class="language-ts">// flagged: the catch hides the failed expect()
+try {
+  expect(total(2, 3)).toBe(7);
+} catch (e) {
+  console.log(e);
+}
+</code></pre>
+<pre><code class="language-ts">// better: let the failure surface
+expect(total(2, 3)).toBe(6);
+</code></pre>
+<h2 id="par008-added-skip-or-focus-directive">PAR008 - Added skip or focus directive</h2>
+<p><strong>Severity:</strong> warning</p>
+<p>Triggers when the diff adds a directive that disables or narrows tests:
+<code>.skip</code>, <code>.only</code>, <code>.todo</code>, <code>@pytest.mark.skip</code>, <code>skipif</code>, <code>xfail</code>,
+<code>pytest.skip</code>, <code>skipTest</code>, or <code>#[ignore]</code>. Only directives on added lines or
+in new files are reported.</p>
+<pre><code class="language-ts">// flagged in the diff
+it.skip(&quot;charges tax&quot;, () =&gt; { ... });
+it.only(&quot;applies discount&quot;, () =&gt; { ... });
+</code></pre>
+<h2 id="par009-removed-or-weakened-test">PAR009 - Removed or weakened test</h2>
+<p><strong>Severity:</strong> warning</p>
+<p>Compares each changed test file against the base revision and reports tests
+that were deleted, test files that were deleted, and tests that now have fewer
+assertions than before. A test at the same position under a new name counts as
+a rename, not a removal.</p>
+<pre><code class="language-diff">-  it(&quot;rejects expired tokens&quot;, () =&gt; {
+-    expect(verify(token)).toBe(false);
+-  });
+</code></pre>
+<p>When the diff is a normal refactor, suppress with <code>parrot-ignore PAR009</code> or set
+<code>PAR009 = "off"</code> in <code>.parrot.toml</code>.</p>
+<h2 id="par010-mock-only-test">PAR010 - Mock-only test</h2>
+<p><strong>Severity:</strong> error</p>
+<p>Triggers when a test creates mocks and every call it makes targets one of those
+mocks, so no project code runs under its assertions. When <code>PAR003</code> already
+reports the same test for mocking the changed function, <code>PAR010</code> stays quiet.</p>
+<pre><code class="language-ts">// flagged: asserts on a vi.fn(), never on the real code
+const total = vi.fn().mockReturnValue(6);
+expect(total(2, 3)).toBe(6);
+</code></pre>
+<h2 id="par011-production-change-without-test-change">PAR011 - Production change without test change</h2>
+<p><strong>Severity:</strong> warning (off by default)</p>
+<p>Triggers when the diff changes a production function and no test changed in
+the same diff. Enable it for repositories where agents tend to change code
+without adding tests:</p>
+<pre><code class="language-toml">[rules]
+PAR011 = &quot;warning&quot;
+</code></pre>
+<p>Some pull requests are pure refactors, which is why this rule is off by
+default. Its message names the changed function.</p>
+<h2 id="suppressing-a-finding">Suppressing a finding</h2>
+<p>Add a comment on the finding's line or directly above it:</p>
+<pre><code class="language-ts">// parrot-ignore PAR004 literal comes from the published price list
+expect(applyDiscount(100, 10)).toBe(90);
+</code></pre>
+<p>Name one or more rule IDs to suppress only those rules, or write a bare
+<code>parrot-ignore</code> to suppress every rule on the next line. Suppressed findings
+are removed from the report and counted in <code>summary.suppressed_findings</code>. For
+many accepted findings, use a baseline file instead (see <code>docs/CLI.md</code>).</p>
+<h2 id="reading-a-finding">Reading a finding</h2>
+<p>Text output includes the rule, severity, file, line, test name, message, the
+source snippet, and a suggested fix. JSON findings expose the same fields plus
+<code>rule</code>, <code>severity</code>, <code>file</code>, <code>line</code>, <code>test</code>, <code>message</code>, <code>suggestion</code>, and
+<code>snippet</code>.</p>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

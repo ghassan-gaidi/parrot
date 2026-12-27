@@ -726,14 +726,40 @@ fn default_jobs() -> usize {
 /// `cargo test <filter>` matches test function paths, not file stems, so
 /// `tests/foo.rs` would otherwise select zero tests.
 fn rust_scope(test_files: &[PathBuf]) -> (Option<String>, Option<String>) {
-    if test_files.len() == 1 {
-        let path = &test_files[0];
-        let in_tests_dir = path
+    // Only real test sources scope a cargo run: files under `src/` (unit-test
+    // modules) and files directly in a `tests/` directory (integration-test
+    // targets). Nested fixtures such as `tests/ui/foo.rs` (trybuild) are not
+    // runnable on their own, so filtering by their stem would run zero tests.
+    let eligible: Vec<&PathBuf> = test_files
+        .iter()
+        .filter(|p| {
+            let dirs: Vec<String> = p
+                .parent()
+                .map(|d| {
+                    d.components()
+                        .map(|c| c.as_os_str().to_string_lossy().to_string())
+                        .collect()
+                })
+                .unwrap_or_default();
+            dirs.iter().any(|n| n == "src") || dirs.last().map(|n| n == "tests").unwrap_or(false)
+        })
+        .collect();
+    if eligible.len() == 1 {
+        let path = eligible[0];
+        let dirs: Vec<String> = path
             .parent()
-            .and_then(|p| p.file_name())
-            .map(|n| n == "tests")
-            .unwrap_or(false);
-        if in_tests_dir {
+            .map(|p| {
+                p.components()
+                    .map(|c| c.as_os_str().to_string_lossy().to_string())
+                    .collect()
+            })
+            .unwrap_or_default();
+        // Only `<pkg>/tests/<name>.rs` is a cargo integration-test target.
+        // `src/tests/<name>.rs` is a unit-test module of the library, so its
+        // stem is a test-name filter, not a `--test` target.
+        let in_tests_dir = dirs.last().map(|n| n == "tests").unwrap_or(false);
+        let under_src = dirs.iter().any(|n| n == "src");
+        if in_tests_dir && !under_src {
             if let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().to_string()) {
                 if !matches!(stem.as_str(), "mod" | "lib" | "main") {
                     return (None, Some(stem));
@@ -741,10 +767,10 @@ fn rust_scope(test_files: &[PathBuf]) -> (Option<String>, Option<String>) {
             }
         }
     }
-    (rust_filter(test_files), None)
+    (rust_filter(&eligible), None)
 }
 
-fn rust_filter(test_files: &[PathBuf]) -> Option<String> {
+fn rust_filter(test_files: &[&PathBuf]) -> Option<String> {
     let mut stems: Vec<String> = test_files
         .iter()
         .filter_map(|p| p.file_stem().map(|s| s.to_string_lossy().to_string()))
@@ -840,6 +866,22 @@ mod tests {
         let (filter, target) = rust_scope(&[PathBuf::from("src/calc.rs")]);
         assert_eq!(target, None);
         assert_eq!(filter.as_deref(), Some("calc"));
+
+        // A unit-test module inside src/tests is not an integration target.
+        let (filter, target) = rust_scope(&[PathBuf::from("src/tests/iter_equal_names.rs")]);
+        assert_eq!(target, None);
+        assert_eq!(filter.as_deref(), Some("iter_equal_names"));
+
+        // Integration tests of a workspace package still scope by target.
+        let (filter, target) = rust_scope(&[PathBuf::from("crates/app/tests/it.rs")]);
+        assert_eq!(filter, None);
+        assert_eq!(target.as_deref(), Some("it"));
+
+        // Nested fixtures such as trybuild UI tests are not test targets;
+        // no filter means the full suite runs instead of matching zero tests.
+        let (filter, target) = rust_scope(&[PathBuf::from("tests/ui/field-access-fmt.rs")]);
+        assert_eq!(filter, None);
+        assert_eq!(target, None);
     }
 
     #[test]

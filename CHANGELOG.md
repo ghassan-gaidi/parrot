@@ -4,6 +4,34 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-27
+
+### Added
+
+- Static documentation site generated from the Markdown sources by
+  `scripts/build_docs_site.py` into `docs/site/` (14 pages with shared
+  navigation and stylesheet; deterministic `--check` mode for CI).
+- Real-PR mutation evaluation: `scripts/evaluate_mutation_prs.py`,
+  `scripts/triage_survivors.py`, and raw data in `studies/real_pr_mutation/`
+  (sample, results, before-fix results, full-suite checks, per-survivor
+  triage). 23 merged PRs measured, 126 mutants, 109 killed, 17 survivors
+  triaged as 7 real gaps, 2 equivalent mutants, and 8 scope-caused false
+  survivors. `docs/EVALUATION.md` now reports survivor accuracy on real PRs.
+
+### Fixed
+
+- Rust test scope: `src/tests/<name>.rs` unit-test modules are run with a test
+  name filter instead of being passed as a cargo `--test` target, and nested
+  fixtures such as trybuild's `tests/ui/*.rs` no longer produce a filter that
+  runs zero tests (the full suite runs instead).
+- Rust mutation runs compile each mutant first (`cargo test --no-run`, 180 s
+  budget) so rebuild time does not count against the baseline-scaled test
+  timeout. Mutants that fail to compile are reported as killed with the failing
+  test name `compile error`.
+- Neutral Rust tail returns (`None`, `false`, `()`, `vec![]`, `0.0`, strings)
+  are no longer mutated to `Default::default()`, which produced equivalent
+  survivors when the neutral value was already `None`.
+
 ## [0.7.0] - 2026-12-26
 
 ### Added

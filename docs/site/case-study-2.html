@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case study: Kludex/starlette and pmndrs/zustand - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html" class="active">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="case-study-kludexstarlette-and-pmndrszustand">Case study: Kludex/starlette and pmndrs/zustand</h1>
+<p>The second public Parrot case study, run on <strong>2026-12-01</strong> against two real
+projects in two languages, using Parrot <strong>0.1.0</strong> built from the fixes described
+at the end of this document.</p>
+<p>Unlike the first study, this run was exploratory: each target was audited,
+every questionable result was triaged by hand, and the defects that triage
+exposed were fixed in Parrot before the next run. The before/after evidence is
+part of the record.</p>
+<h2 id="targets">Targets</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Starlette</th>
+<th>Zustand</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Repository</td>
+<td><a href="https://github.com/Kludex/starlette"><code>Kludex/starlette</code></a> (<code>encode/starlette</code> redirects here)</td>
+<td><a href="https://github.com/pmndrs/zustand"><code>pmndrs/zustand</code></a></td>
+</tr>
+<tr>
+<td>Popularity</td>
+<td>12,808 GitHub stars</td>
+<td>59,111 GitHub stars</td>
+</tr>
+<tr>
+<td>License</td>
+<td>BSD-3-Clause</td>
+<td>MIT</td>
+</tr>
+<tr>
+<td>Codebase</td>
+<td>~8,574 Python lines excluding tests; 8.3 MB</td>
+<td>~1,535 TypeScript/TSX lines excluding tests; 8.3 MB</td>
+</tr>
+<tr>
+<td>Test runner</td>
+<td><code>pytest</code> (asyncio + trio parametrization)</td>
+<td><code>vitest</code></td>
+</tr>
+<tr>
+<td>Language of the audited changes</td>
+<td>Python</td>
+<td>TypeScript + TSX</td>
+</tr>
+</tbody>
+</table>
+<p>Three merged Starlette PRs and two merged Zustand PRs were audited. All are
+small, recent bug fixes that touch production code and add regression tests —
+the shape Parrot exists to inspect.</p>
+<table>
+<thead>
+<tr>
+<th>Project</th>
+<th>PR</th>
+<th>Revision</th>
+<th>Date</th>
+<th>Diff</th>
+<th>Production file</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Starlette</td>
+<td><a href="https://github.com/Kludex/starlette/pull/3725">#3725</a> — substitute URL path parameters in a single pass</td>
+<td><code>a85a5c3</code></td>
+<td>2026-10-23</td>
+<td>+22 / −7</td>
+<td><code>starlette/routing.py</code></td>
+</tr>
+<tr>
+<td>Starlette</td>
+<td><a href="https://github.com/Kludex/starlette/pull/3736">#3736</a> — include <code>functools.partial</code> endpoints in the schema</td>
+<td><code>0f08970</code></td>
+<td>2026-11-01</td>
+<td>+31 / −9</td>
+<td><code>starlette/schemas.py</code></td>
+</tr>
+<tr>
+<td>Starlette</td>
+<td><a href="https://github.com/Kludex/starlette/pull/3772">#3772</a> — use byte length for typed <code>memoryview</code> chunks</td>
+<td><code>3bc0e61</code></td>
+<td>2026-11-01</td>
+<td>+37 / −1</td>
+<td><code>starlette/responses.py</code></td>
+</tr>
+<tr>
+<td>Starlette</td>
+<td><a href="https://github.com/Kludex/starlette/pull/3783">#3783</a> — support casts without <code>__name__</code> in <code>Config</code> errors</td>
+<td><code>271c277</code></td>
+<td>2026-11-06</td>
+<td>+10 / −1</td>
+<td><code>starlette/config.py</code></td>
+</tr>
+<tr>
+<td>Zustand</td>
+<td><a href="https://github.com/pmndrs/zustand/pull/3592">#3592</a> — preserve external devtools action arguments</td>
+<td><code>da2706c</code></td>
+<td>2026-10-22</td>
+<td>+52 / −3</td>
+<td><code>src/middleware/persist.ts</code></td>
+</tr>
+<tr>
+<td>Zustand</td>
+<td><a href="https://github.com/pmndrs/zustand/pull/3583">#3583</a> — persist migration supporting promise-like values</td>
+<td><code>e33b194</code></td>
+<td>2026-11-06</td>
+<td>+282 / −45</td>
+<td><code>src/middleware/persist.ts</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="why-these-repositories">Why these repositories</h3>
+<ul>
+<li>Popular, actively maintained, and reviewed by people other than the author.</li>
+<li>Small enough that every changed line can be triaged by hand, but not toys.</li>
+<li>Supported runners and offline, deterministic suites.</li>
+<li>Different ecosystems: Python/pytest and TypeScript/vitest exercise different
+  extraction, scope and reporting paths than the first study's Rust target.</li>
+</ul>
+<h2 id="method">Method</h2>
+<pre><code class="language-sh">cargo build --release
+
+git clone https://github.com/encode/starlette.git
+git clone https://github.com/pmndrs/zustand.git
+
+# Starlette: install the project's own test dependencies in a venv
+uv venv .venv
+uv pip install -e &quot;.[full]&quot; pytest trio
+
+# Zustand: install the locked dependency tree
+pnpm install
+
+# Static pass (no test execution)
+parrot diff &lt;rev&gt;^..&lt;rev&gt; --static-only
+
+# Plan, then execute every generated mutant
+parrot diff &lt;rev&gt;^..&lt;rev&gt; --dry-run
+parrot diff &lt;rev&gt;^..&lt;rev&gt; --max-mutants 25 --timeout-multiplier 5
+</code></pre>
+<p>Range mode materializes the right-hand revision with <code>git archive</code>, overlays
+only gitignored dependency directories (<code>.venv</code>, <code>node_modules</code>), and restores
+the working tree afterwards.</p>
+<h3 id="environment">Environment</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OS</td>
+<td>Linux 7.3.0, x86_64</td>
+</tr>
+<tr>
+<td>CPUs</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Rust / Cargo</td>
+<td>1.99.0</td>
+</tr>
+<tr>
+<td>Git</td>
+<td>2.43.0</td>
+</tr>
+<tr>
+<td>Python</td>
+<td>3.13.14 (uv 0.13.9)</td>
+</tr>
+<tr>
+<td>Node / pnpm</td>
+<td>22.22.3 / 12.8.1</td>
+</tr>
+<tr>
+<td>Parrot</td>
+<td>0.1.0, release build with the fixes below</td>
+</tr>
+</tbody>
+</table>
+<h2 id="results">Results</h2>
+<table>
+<thead>
+<tr>
+<th>Run</th>
+<th style="text-align: right;">Baseline</th>
+<th style="text-align: right;">Mutants</th>
+<th style="text-align: right;">Wall time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Starlette #3725</td>
+<td style="text-align: right;">103 tests, 2.07 s</td>
+<td style="text-align: right;">9 generated — 8 killed, <strong>1 survived</strong></td>
+<td style="text-align: right;">10.1 s</td>
+</tr>
+<tr>
+<td>Starlette #3736</td>
+<td style="text-align: right;">5 tests, 0.84 s</td>
+<td style="text-align: right;">6 generated — 6 killed</td>
+<td style="text-align: right;">3.1 s</td>
+</tr>
+<tr>
+<td>Starlette #3772</td>
+<td style="text-align: right;">192 tests, 1.30 s</td>
+<td style="text-align: right;">1 generated — 1 killed</td>
+<td style="text-align: right;">2.9 s</td>
+</tr>
+<tr>
+<td>Starlette #3783</td>
+<td style="text-align: right;">static only</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">13 ms</td>
+</tr>
+<tr>
+<td>Zustand #3592</td>
+<td style="text-align: right;">73 tests, 1.56 s</td>
+<td style="text-align: right;">1 generated — 1 killed</td>
+<td style="text-align: right;">5.0 s</td>
+</tr>
+<tr>
+<td>Zustand #3583</td>
+<td style="text-align: right;">8 tests, 1.20 s</td>
+<td style="text-align: right;">25 generated — 22 killed, <strong>3 survived</strong></td>
+<td style="text-align: right;">18.2 s</td>
+</tr>
+</tbody>
+</table>
+<p>No baseline failed, no mutant timed out, and both working trees were unchanged
+after every run. No <code>parrot-copy-*</code> directories were left behind.</p>
+<h2 id="survivor-triage">Survivor triage</h2>
+<h3 id="starlette-3725-equivalent-mutant">Starlette #3725 — equivalent mutant</h3>
+<p>Parrot deleted the new early-return guard:</p>
+<pre><code class="language-rust">-    if not path_params:
+-        return path, path_params
++    if False:
+</code></pre>
+<p>This is an <strong>equivalent mutant</strong>, not a test gap. Without the guard the code
+still runs <code>PARAM_FORMAT_REGEX.split(path)</code>; a path with no <code>{param}</code> markers
+splits into a single part, the substitution loop does not execute, and
+<code>"".join(parts)</code> returns the input unchanged. The guard is an allocation
+optimization, so no test can distinguish the two versions by behavior.</p>
+<p>This is the expected false-positive class of mutation testing and the reason
+survivors need triage. Parrot does not yet classify equivalent mutants.</p>
+<h3 id="zustand-3583-synchronous-throws-are-untested">Zustand #3583 — synchronous throws are untested</h3>
+<p>All three survivors are in the same error path: a callback that throws
+synchronously rather than returning a rejected thenable.</p>
+<table>
+<thead>
+<tr>
+<th>Mutant</th>
+<th>Location</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M020</td>
+<td><code>src/middleware/persist.ts:166</code></td>
+<td>the thenable returned from <code>toThenable</code>'s <code>catch</code> becomes <code>undefined</code></td>
+</tr>
+<tr>
+<td>M021</td>
+<td><code>src/middleware/persist.ts:168</code></td>
+<td><code>then</code>'s rejection branch becomes <code>undefined</code></td>
+</tr>
+<tr>
+<td>M024</td>
+<td><code>src/middleware/persist.ts:349</code></td>
+<td><code>rehydrate</code>'s <code>return Promise.reject(error)</code> becomes <code>undefined</code></td>
+</tr>
+</tbody>
+</table>
+<p>The PR's new tests cover <em>asynchronous</em> rejection thoroughly: a promise-like
+<code>migrate</code>, a promise-like <code>setItem</code>, rejected migrations, and rejected writes.
+They never make <code>fn(input)</code> throw synchronously, so <code>toThenable</code>'s <code>catch</code> block
+is never entered in the tests. The same is true of <code>rehydrate</code>'s synchronous
+<code>try/catch</code>: the tests reject the returned promise, but nothing throws before
+<code>hydrate()</code> returns one.</p>
+<p>Concrete additions that would kill these mutants:</p>
+<pre><code class="language-ts">// toThenable's synchronous-throw path
+const throwing = () =&gt; { throw new Error(&quot;sync boom&quot;) };
+await expect(Promise.resolve(toThenable(throwing)(1))).rejects.toThrow(&quot;sync boom&quot;);
+
+// rehydrate's synchronous-throw path
+const store = createPersistedStore({ migrate: () =&gt; { throw new Error(&quot;sync&quot;) } });
+await expect(store.persist.rehydrate()).rejects.toThrow(&quot;sync&quot;);
+</code></pre>
+<p>These are genuine coverage gaps in the PR, found by mutation rather than by
+reading the diff.</p>
+<h2 id="tool-defects-found-and-fixed">Tool defects found and fixed</h2>
+<p>Each defect below was reproduced on these real targets, fixed, covered by a
+regression test, and re-verified against the same revision.</p>
+<h3 id="1-par001-ignored-project-assertion-helpers">1. PAR001 ignored project assertion helpers</h3>
+<p>The first case study (<code>sharkdp/fd</code> #2100) produced two PAR001 false positives
+because the tests assert through <code>TestEnv::assert_output(...)</code>. A call whose
+final name starts with <code>assert_</code>, or with <code>assert</code> followed by an uppercase
+letter, is now treated as an assertion whose body the static pass cannot see.</p>
+<table>
+<thead>
+<tr>
+<th>Revision</th>
+<th style="text-align: right;">Before</th>
+<th style="text-align: right;">After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sharkdp/fd</code> <code>b80cd53</code></td>
+<td style="text-align: right;">2 PAR001 findings</td>
+<td style="text-align: right;"><strong>0 findings</strong></td>
+</tr>
+<tr>
+<td>Starlette <code>271c277</code></td>
+<td style="text-align: right;">1 PAR001 finding</td>
+<td style="text-align: right;"><strong>0 findings</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="2-message-pinning-error-assertions-were-error-theater">2. Message-pinning error assertions were "error theater"</h3>
+<p>PAR001's second branch flagged any test whose only assertion was a raise. That
+is wrong when the assertion pins the message:</p>
+<ul>
+<li><code>pytest.raises(ValueError, match="...")</code> and <code>assertRaisesRegex</code></li>
+<li><code>expect(fn).toThrow("message")</code> / <code>.toThrow(/message/)</code></li>
+<li><code>#[should_panic(expected = "...")]</code></li>
+</ul>
+<p>These now classify as real behavioral assertions. Starlette #3783 went from one
+finding to none; the accepted Python, TypeScript and Rust fixtures each gained a
+regression case.</p>
+<h3 id="3-survivor-diffs-for-multi-line-expressions-printed-a-no-op">3. Survivor diffs for multi-line expressions printed a no-op</h3>
+<p>The diff renderer rewrote the mutant's first line by substring replacement. For
+a multi-line expression (an object literal, a block, a chained call) the
+original never matched the line, so the output showed the same line twice:</p>
+<pre><code class="language-text">-      return {
++      return {
+</code></pre>
+<p>The renderer now shows the mutated expression itself:</p>
+<pre><code class="language-text">@@ line 166 (expression) @@
+-{
+-        then(_onFulfilled, onRejected) {
+-          return onRejected
+-            ? toThenable(onRejected)(error)
+-            : (this as PromiseLike&lt;any&gt;)
+-        },
+-      }
++undefined
+</code></pre>
+<h3 id="4-typescript-mutants-ignored-changed-tsx-tests">4. TypeScript mutants ignored changed <code>.tsx</code> tests</h3>
+<p>A mutant in a <code>.ts</code> file built its test scope from files whose language was
+exactly <code>TypeScript</code>, so changed <code>.tsx</code> tests were dropped and Vitest ran the
+whole suite. JavaScript, TypeScript and TSX now share one runner family.</p>
+<table>
+<thead>
+<tr>
+<th>Zustand #3592</th>
+<th style="text-align: right;">Tests run</th>
+<th style="text-align: right;">Baseline</th>
+<th style="text-align: right;">Total</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Before</td>
+<td style="text-align: right;">233 (all)</td>
+<td style="text-align: right;">5.12 s</td>
+<td style="text-align: right;">11.5 s</td>
+</tr>
+<tr>
+<td>After</td>
+<td style="text-align: right;">73 (<code>tests/devtools.test.tsx</code>)</td>
+<td style="text-align: right;">1.56 s</td>
+<td style="text-align: right;">5.0 s</td>
+</tr>
+</tbody>
+</table>
+<h3 id="5-smaller-reporting-fixes">5. Smaller reporting fixes</h3>
+<ul>
+<li><code>--static-only</code> used to print <code>mutation: no changed production operators to
+  mutate</code>, which claims something untrue. It now prints
+  <code>mutation: skipped (--static-only)</code>.</li>
+<li>A survivor listed every passing test name; Starlette #3725 printed 103.
+  The text report now shows five and <code>… and N more (see --format json)</code>.</li>
+</ul>
+<h2 id="what-worked">What worked</h2>
+<ul>
+<li><strong>Scope was correct.</strong> Only changed production functions were mutated, while
+  the baseline still ran the changed test files.</li>
+<li><strong>Survivors were actionable.</strong> All four non-equivalent survivors pointed at
+  concrete untested behavior, not at noise.</li>
+<li><strong>Cross-language coverage held.</strong> Python <code>with</code> statements, TypeScript
+  thenables and class methods were all lowered correctly enough to generate and
+  kill mutants.</li>
+<li><strong>Cleanup held.</strong> Both working trees were byte-identical before and after,
+  with no temporary copies.</li>
+</ul>
+<h2 id="limitations">Limitations</h2>
+<ul>
+<li><strong>One PR per target</strong> is a demonstration, not a precision or recall study.</li>
+<li><strong>The Zustand #3583 survivors are scoped to the PR's own new test file.</strong>
+  They mean "not covered by the tests this PR added", not "not covered by the
+  project at all". The scope design is intentional; the wording matters.</li>
+<li><strong>Equivalent mutants are reported as survivors.</strong> The Starlette #3725 guard
+  is one; Parrot has no equivalence detection.</li>
+<li><strong>The Zustand #3592 diff only produced one mutant.</strong> A one-line change to
+  argument forwarding is close to the minimum useful mutation target.</li>
+<li><strong>Cold baselines vary.</strong> The first Starlette run compiled and imported more
+  than later runs; timings above are from the final verification pass.</li>
+</ul>
+<h2 id="re-validation-of-the-first-case-study">Re-validation of the first case study</h2>
+<p>After fixes 1 and 2, the original <code>sharkdp/fd</code> #2100 audit was re-run:</p>
+<pre><code class="language-text">parrot diff b80cd53^1..b80cd53 --static-only
+static: no parroted-test findings
+</code></pre>
+<p>The two PAR001 false positives documented in
+<a href="case-study.html"><code>CASE_STUDY.md</code></a> are gone.</p>
+<h2 id="recommendation">Recommendation</h2>
+<p>Parrot is usable as an advisory PR check on real Python and TypeScript projects
+today. The mutation results on these five PRs were trustworthy after triage:
+three killed every generated mutant, one produced a single equivalent mutant,
+and one exposed a real gap in its own regression tests.</p>
+<p>Keep in mind that a survivor is a question, not a verdict. Check whether the
+mutant is equivalent before asking for another test.</p>
+<h2 id="reproduction">Reproduction</h2>
+<pre><code class="language-sh">git clone https://github.com/encode/starlette.git
+cd starlette
+uv venv .venv
+uv pip install -e &quot;.[full]&quot; pytest trio
+parrot diff a85a5c3^..a85a5c3 --max-mutants 25 --timeout-multiplier 5
+
+git clone https://github.com/pmndrs/zustand.git
+cd zustand
+pnpm install
+parrot diff e33b194^..e33b194 --max-mutants 25 --timeout-multiplier 5 --jobs 4
+</code></pre>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

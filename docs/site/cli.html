@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLI reference - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html" class="active">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="cli-reference">CLI reference</h1>
+<pre><code class="language-text">parrot [OPTIONS] [COMMAND] [RANGE]
+</code></pre>
+<p><code>parrot</code> with no subcommand audits the working tree. <code>diff</code> and <code>check</code> accept
+the same options.</p>
+<h2 id="commands">Commands</h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parrot</code></td>
+<td>Audit the working tree against <code>HEAD</code>.</td>
+</tr>
+<tr>
+<td><code>parrot diff [RANGE]</code></td>
+<td>Audit a branch, commit, or range.</td>
+</tr>
+<tr>
+<td><code>parrot check [RANGE]</code></td>
+<td>Same as <code>diff</code>, with an explicit static-only switch.</td>
+</tr>
+<tr>
+<td><code>parrot install-agent [--tool claude|codex|cursor|all]</code></td>
+<td>Write agent skill files and a Claude Code Stop hook. See <a href="agents.html">AGENTS.md</a>.</td>
+</tr>
+<tr>
+<td><code>parrot help [COMMAND]</code></td>
+<td>Show help.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="options">Options</h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--format &lt;format&gt;</code></td>
+<td><code>text</code></td>
+<td><code>text</code>, <code>json</code>, <code>sarif</code>, <code>github</code>, or <code>markdown</code>. See <a href="#report-formats">Report formats</a>.</td>
+</tr>
+<tr>
+<td><code>--static-only</code></td>
+<td>off</td>
+<td>Run static rules only; do not execute tests.</td>
+</tr>
+<tr>
+<td><code>--max-mutants &lt;N&gt;</code></td>
+<td><code>25</code></td>
+<td>Cap the number of mutants. <code>0</code> disables mutation.</td>
+</tr>
+<tr>
+<td><code>--timeout-multiplier &lt;X&gt;</code></td>
+<td><code>3</code></td>
+<td>Per-mutant timeout = baseline × X, minimum 1s. Accepts 0.1–100.</td>
+</tr>
+<tr>
+<td><code>--fail-on-survivors</code></td>
+<td>off</td>
+<td>Exit <code>1</code> when any finding is reported or any mutant survives. Same as <code>--fail-on survivors</code>.</td>
+</tr>
+<tr>
+<td><code>--fail-on &lt;policy&gt;</code></td>
+<td><code>findings</code></td>
+<td>When to exit <code>1</code>: <code>none</code>, <code>errors</code>, <code>findings</code>, or <code>survivors</code>. See <a href="#exit-codes">Exit codes</a>.</td>
+</tr>
+<tr>
+<td><code>--baseline &lt;file&gt;</code></td>
+<td>off</td>
+<td>Ignore findings and survivors listed in a baseline JSON file.</td>
+</tr>
+<tr>
+<td><code>--write-baseline &lt;file&gt;</code></td>
+<td>off</td>
+<td>Write current findings and survivors to a baseline JSON file.</td>
+</tr>
+<tr>
+<td><code>--config &lt;file&gt;</code></td>
+<td><code>.parrot.toml</code></td>
+<td>Config file path. Relative paths are resolved from the repository root.</td>
+</tr>
+<tr>
+<td><code>--jobs &lt;N&gt;</code></td>
+<td>CPUs, ≤4</td>
+<td>Parallel workers for JS/Python. Rust always runs serially.</td>
+</tr>
+<tr>
+<td><code>--dry-run</code></td>
+<td>off</td>
+<td>Print the capped mutant plan and run nothing.</td>
+</tr>
+<tr>
+<td><code>--quiet</code></td>
+<td>off</td>
+<td>Suppress progress on stderr. JSON and SARIF always imply quiet.</td>
+</tr>
+<tr>
+<td><code>--report-only</code></td>
+<td>off</td>
+<td>Always exit <code>0</code> when the run completes, even with findings or survivors. Errors still exit <code>2</code>.</td>
+</tr>
+<tr>
+<td><code>--no-cache</code></td>
+<td>off</td>
+<td>Ignore and do not write the incremental mutation cache.</td>
+</tr>
+<tr>
+<td><code>--no-test-selection</code></td>
+<td>off</td>
+<td>Do not narrow the scope to tests that call changed functions.</td>
+</tr>
+</tbody>
+</table>
+<p>Options are global, so they work before or after the subcommand:</p>
+<pre><code class="language-sh">parrot --static-only diff main..HEAD
+parrot diff main..HEAD --format json
+</code></pre>
+<h2 id="ranges">Ranges</h2>
+<table>
+<thead>
+<tr>
+<th>Invocation</th>
+<th>Diff</th>
+<th>Tests run against</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parrot</code></td>
+<td><code>HEAD</code> → working tree</td>
+<td>Working tree</td>
+</tr>
+<tr>
+<td><code>parrot diff HEAD~1</code></td>
+<td><code>HEAD~1</code> → working tree</td>
+<td>Working tree</td>
+</tr>
+<tr>
+<td><code>parrot diff main..HEAD</code></td>
+<td><code>main</code> → <code>HEAD</code></td>
+<td>Right side (<code>HEAD</code>) snapshot</td>
+</tr>
+<tr>
+<td><code>parrot diff origin/main...feature</code></td>
+<td>Merge base → <code>feature</code></td>
+<td>Right side (<code>feature</code>) snapshot</td>
+</tr>
+</tbody>
+</table>
+<p>In range mode, changed files are read from the right-hand revision, that revision
+is materialized with <code>git archive</code>, and gitignored local paths (dependencies,
+build outputs, and similar) are overlaid from the working tree. Dirty tracked
+files and untracked tests do not participate. The runner is detected from the
+materialized revision.</p>
+<p>Working-tree mode includes untracked files.</p>
+<h2 id="examples">Examples</h2>
+<pre><code class="language-sh"># Fast local gate before committing
+parrot check --static-only
+
+# Full audit of a feature branch, JSON for an artifact
+parrot diff origin/main...HEAD --format json &gt; parrot.json
+
+# Mutation plan only
+parrot diff main..HEAD --dry-run
+
+# Fail CI on unconstrained behavior
+parrot diff origin/main...HEAD --fail-on-survivors
+
+# Keep a slow suite bounded
+parrot diff main..HEAD --max-mutants 10 --timeout-multiplier 5
+</code></pre>
+<h2 id="exit-codes">Exit codes</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0</code></td>
+<td>Clean, or the policy does not fail.</td>
+</tr>
+<tr>
+<td><code>1</code></td>
+<td>The <code>--fail-on</code> policy is met.</td>
+</tr>
+<tr>
+<td><code>2</code></td>
+<td>Usage, git, or internal error.</td>
+</tr>
+<tr>
+<td><code>3</code></td>
+<td>Baseline tests failed; mutation was skipped.</td>
+</tr>
+<tr>
+<td><code>130</code></td>
+<td>Interrupted.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="-fail-on-policy"><code>--fail-on</code> policy</h3>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Exits <code>1</code> when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>none</code></td>
+<td>Never on findings or survivors. Useful with <code>--report-only</code>-style trials.</td>
+</tr>
+<tr>
+<td><code>errors</code></td>
+<td>At least one finding has <code>error</code> severity.</td>
+</tr>
+<tr>
+<td><code>findings</code></td>
+<td>Any static finding is reported. This is the default and the old behavior.</td>
+</tr>
+<tr>
+<td><code>survivors</code></td>
+<td>Any static finding is reported, or at least one mutant survives. <code>--fail-on-survivors</code> selects this policy.</td>
+</tr>
+</tbody>
+</table>
+<p>A red baseline (exit <code>3</code>) and internal errors (exit <code>2</code>) take priority over
+the policy. <code>--report-only</code> forces exit <code>0</code> for any completed run.</p>
+<h2 id="configuration">Configuration</h2>
+<p>Parrot works with no configuration. Put an optional <code>.parrot.toml</code> at the
+repository root (or pass <code>--config &lt;file&gt;</code>) to tune it:</p>
+<pre><code class="language-toml"># Exit policy when no --fail-on flag is given
+fail_on = &quot;errors&quot;
+
+# Runtime limits (flags override these)
+max_mutants = 25
+timeout_multiplier = 3.0
+jobs = 4
+
+# Incremental mutation cache in .parrot/cache.json (add .parrot/ to .gitignore)
+cache = true
+# Select JS/Python tests that call changed functions when no test changed
+test_selection = true
+
+# Skip changed files and tests by glob. `*` stays in one path segment,
+# `**` crosses segments.
+ignore_paths = [&quot;vendor/**&quot;, &quot;**/generated/**&quot;]
+ignore_tests = [&quot;legacy *&quot;]
+
+# Extra project helpers that count as assertions (glob patterns allowed).
+# assert_* and assertXxx names are always recognized.
+assertion_helpers = [&quot;verify*&quot;, &quot;check_snapshot&quot;]
+
+# Per-rule setting: &quot;off&quot;, &quot;warning&quot;, or &quot;error&quot;
+[rules]
+PAR002 = &quot;off&quot;
+PAR004 = &quot;error&quot;
+</code></pre>
+<p>Unknown keys and out-of-range values are errors (exit <code>2</code>), so a typo does not
+silently do nothing. Command-line flags override config values.</p>
+<h2 id="baselines-and-inline-ignores">Baselines and inline ignores</h2>
+<p>Adopt Parrot on a repository with existing findings without fixing everything
+first:</p>
+<pre><code class="language-sh"># Record current findings and survivors as accepted
+parrot diff main..HEAD --write-baseline .parrot-baseline.json
+
+# Later runs ignore accepted entries; new ones still report and fail
+parrot diff main..HEAD --baseline .parrot-baseline.json
+</code></pre>
+<p>Baseline entries are stable keys (rule, file, test name, message for findings;
+operator, file, function, description for survivors), not line numbers. The
+report shows how many findings and survivors were suppressed.</p>
+<p>For a single accepted finding, put a comment on the line or directly above it:</p>
+<pre><code class="language-ts">// parrot-ignore PAR004 literal comes from the published price list
+expect(applyDiscount(100, 10)).toBe(90);
+</code></pre>
+<p>A bare <code>parrot-ignore</code> suppresses every rule for the next line. Inline ignores
+are counted as suppressed in the report summary.</p>
+<h2 id="json-shape">JSON shape</h2>
+<p><code>--format json</code> writes exactly one report to stdout and keeps progress on stderr.
+The shape below is abridged; comments are for readability only.</p>
+<pre><code class="language-jsonc">{
+  &quot;version&quot;: &quot;0.1.0&quot;,
+  &quot;mode&quot;: &quot;main..HEAD&quot;,
+  &quot;repo&quot;: &quot;/work/api&quot;,
+  &quot;duration_ms&quot;: 892,
+  &quot;files_scanned&quot;: 3,
+  &quot;static_findings&quot;: [
+    {
+      &quot;rule&quot;: &quot;PAR004&quot;,
+      &quot;severity&quot;: &quot;warning&quot;,
+      &quot;file&quot;: &quot;tests/pricing.test.ts&quot;,
+      &quot;line&quot;: 18,
+      &quot;test&quot;: &quot;applies a discount&quot;,
+      &quot;message&quot;: &quot;oracle ... mirrors the implementation&quot;,
+      &quot;suggestion&quot;: &quot;derive the expected value ...&quot;,
+      &quot;snippet&quot;: &quot;expect(applyDiscount(100, 0.1)).toBe(100 - 100 * 0.1);&quot;
+    }
+  ],
+  &quot;mutation&quot;: [
+    {
+      &quot;runner&quot;: &quot;vitest&quot;,
+      &quot;scope&quot;: [&quot;tests/pricing.test.ts&quot;],
+      &quot;command&quot;: &quot;...&quot;,
+      &quot;baseline&quot;: {
+        &quot;ok&quot;: true,
+        &quot;duration_ms&quot;: 640,
+        &quot;passed&quot;: 12,
+        &quot;failing&quot;: 0,
+        &quot;command&quot;: &quot;...&quot;,
+        &quot;output_tail&quot;: &quot;...&quot;
+      },
+      &quot;results&quot;: [
+        {
+          &quot;mutant&quot;: {
+            &quot;id&quot;: &quot;M002&quot;,
+            &quot;file&quot;: &quot;src/pricing.ts&quot;,
+            &quot;line&quot;: 22,
+            &quot;operator&quot;: &quot;MUT_ARITH&quot;,
+            &quot;function&quot;: &quot;applyDiscount&quot;,
+            &quot;description&quot;: &quot;arithmetic: * becomes /&quot;,
+            &quot;original&quot;: &quot;*&quot;,
+            &quot;replacement&quot;: &quot;/&quot;
+          },
+          &quot;status&quot;: &quot;survived&quot;,
+          &quot;cached&quot;: false,
+          &quot;duration_ms&quot;: 152,
+          &quot;passing_tests&quot;: [&quot;tests/pricing.test.ts &gt; keeps the discount bounded&quot;],
+          &quot;failing_tests&quot;: [],
+          &quot;output_tail&quot;: &quot;...&quot;
+        }
+      ]
+    }
+  ],
+  &quot;mutants_generated&quot;: 4,
+  &quot;dry_run&quot;: false,
+  &quot;planned_mutants&quot;: [],
+  &quot;fail_on&quot;: &quot;findings&quot;,
+  &quot;summary&quot;: {
+    &quot;findings&quot;: 1,
+    &quot;by_rule&quot;: { &quot;PAR004&quot;: 1 },
+    &quot;mutants&quot;: 4,
+    &quot;killed&quot;: 3,
+    &quot;survived&quot;: 1,
+    &quot;timed_out&quot;: 0,
+    &quot;skipped&quot;: 0,
+    &quot;baseline_failed&quot;: false,
+    &quot;suppressed_findings&quot;: 0,
+    &quot;suppressed_survivors&quot;: 0,
+    &quot;cached&quot;: 0
+  }
+}
+</code></pre>
+<p><code>status</code> is one of <code>killed</code>, <code>survived</code>, <code>timed_out</code>, <code>skipped</code>, or
+<code>baseline_failed</code> in JSON; text output prints the uppercase form. <code>runner</code> is
+one of <code>cargo</code>, <code>vitest</code>, <code>jest</code>, <code>pytest</code>, or <code>unknown</code>.</p>
+<p>In a dry run, <code>planned_mutants</code> contains the plan and <code>mutation</code> is empty.</p>
+<h2 id="report-formats">Report formats</h2>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Use</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>text</code></td>
+<td>Humans in a terminal.</td>
+<td>Default.</td>
+</tr>
+<tr>
+<td><code>json</code></td>
+<td>CI artifacts and scripts.</td>
+<td>One report on stdout; progress stays on stderr.</td>
+</tr>
+<tr>
+<td><code>sarif</code></td>
+<td>GitHub code scanning, SARIF viewers.</td>
+<td>SARIF 2.1.0. Rules <code>PAR001</code>-<code>PAR011</code> plus <code>PAR-MUT</code> for surviving mutants. Stable <code>partialFingerprints.parrotFingerprint</code> for alert dedupe.</td>
+</tr>
+<tr>
+<td><code>github</code></td>
+<td>Inline annotations on a GitHub Actions step.</td>
+<td>Workflow commands: <code>::error file=...,line=...,title=...::message</code> and <code>::warning</code>, plus a final <code>::notice</code> summary.</td>
+</tr>
+<tr>
+<td><code>markdown</code></td>
+<td>Pull request comments and job summaries.</td>
+<td>Summary, findings table, and surviving mutants with diffs.</td>
+</tr>
+</tbody>
+</table>
+<p>All formats are written to stdout. Findings or survivors still set the exit
+code unless <code>--report-only</code> is passed.</p>
+<h2 id="ci-integration">CI integration</h2>
+<h3 id="github-actions-composite-action">GitHub Actions composite action</h3>
+<p>The repository ships an <code>action.yml</code>. It installs <code>parrot-audit</code> with
+<code>cargo-binstall</code>, runs the audit in SARIF mode, uploads the report to code
+scanning, and applies the parrot exit code. It needs <code>security-events: write</code>
+for the upload.</p>
+<pre><code class="language-yaml">permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - uses: ghassan-gaidi/parrot@v0.2.0
+    with:
+      range: origin/${{ github.base_ref }}...HEAD
+      args: --static-only
+      # upload-sarif: &quot;false&quot;   # skip code scanning
+      # fail-on-findings: &quot;false&quot;  # report only, never fail the step
+      # comment: &quot;true&quot;           # post/update a PR comment (needs pull-requests: write)
+</code></pre>
+<h3 id="manual-workflow">Manual workflow</h3>
+<pre><code class="language-yaml"># parrot must already be installed on the runner (cargo install --locked parrot-audit)
+- name: Static audit
+  run: |
+    parrot diff origin/main...HEAD --static-only --report-only --format sarif &gt; parrot-static.sarif
+
+- name: Upload SARIF
+  if: always()
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: parrot-static.sarif
+    category: parrot
+
+- name: Mutation audit
+  run: parrot diff origin/main...HEAD --fail-on-survivors
+</code></pre>
+<p><code>--report-only</code> is useful while adopting the tool: the report is still written
+and annotated, but the step stays green. JSON and SARIF reports are written to
+stdout even when findings cause a non-zero exit.</p>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html" class="active">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="changelog">Changelog</h1>
+<p>All notable changes to this project are documented in this file.
+The format follows <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>
+and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
+<h2 id="100-2026-12-27">[1.0.0] - 2026-12-27</h2>
+<h3 id="added">Added</h3>
+<ul>
+<li>Static documentation site generated from the Markdown sources by
+  <code>scripts/build_docs_site.py</code> into <code>docs/site/</code> (14 pages with shared
+  navigation and stylesheet; deterministic <code>--check</code> mode for CI).</li>
+<li>Real-PR mutation evaluation: <code>scripts/evaluate_mutation_prs.py</code>,
+  <code>scripts/triage_survivors.py</code>, and raw data in <code>studies/real_pr_mutation/</code>
+  (sample, results, before-fix results, full-suite checks, per-survivor
+  triage). 23 merged PRs measured, 126 mutants, 109 killed, 17 survivors
+  triaged as 7 real gaps, 2 equivalent mutants, and 8 scope-caused false
+  survivors. <code>docs/EVALUATION.md</code> now reports survivor accuracy on real PRs.</li>
+</ul>
+<h3 id="fixed">Fixed</h3>
+<ul>
+<li>Rust test scope: <code>src/tests/&lt;name&gt;.rs</code> unit-test modules are run with a test
+  name filter instead of being passed as a cargo <code>--test</code> target, and nested
+  fixtures such as trybuild's <code>tests/ui/*.rs</code> no longer produce a filter that
+  runs zero tests (the full suite runs instead).</li>
+<li>Rust mutation runs compile each mutant first (<code>cargo test --no-run</code>, 180 s
+  budget) so rebuild time does not count against the baseline-scaled test
+  timeout. Mutants that fail to compile are reported as killed with the failing
+  test name <code>compile error</code>.</li>
+<li>Neutral Rust tail returns (<code>None</code>, <code>false</code>, <code>()</code>, <code>vec![]</code>, <code>0.0</code>, strings)
+  are no longer mutated to <code>Default::default()</code>, which produced equivalent
+  survivors when the neutral value was already <code>None</code>.</li>
+</ul>
+<h2 id="070-2026-12-26">[0.7.0] - 2026-12-26</h2>
+<h3 id="added_1">Added</h3>
+<ul>
+<li>Real-world evaluation harness <code>scripts/evaluate_prs.py</code>, raw results and
+  per-finding triage in <code>studies/real_pr_eval/</code>, and <code>docs/EVALUATION.md</code>:
+  60 merged PRs (20 TypeScript/JavaScript, 20 Python, 20 Rust), 26 findings,
+  24 true positives and 2 false positives (7.7% false-positive rate), median
+  static run 169 ms.</li>
+<li>Matcher support for AVA (<code>t.is</code>, <code>t.deepEqual</code>, <code>t.true</code>, <code>t.throwsAsync</code>,
+  <code>t.snapshot</code>, ...), chai <code>eq</code>/<code>deep.eq</code>, jest-dom matchers
+  (<code>toBeInTheDocument</code>, <code>toBeVisible</code>, ...), and Jest/Vitest mock matchers
+  (<code>toHaveBeenCalledOnce</code>, <code>toHaveBeenCalledBefore</code>, <code>toHaveNthCalledWith</code>,
+  <code>toHaveReturned*</code>, ...).</li>
+</ul>
+<h3 id="fixed_1">Fixed</h3>
+<ul>
+<li>TypeScript/JavaScript no longer treats a <code>try/catch</code> inside a callback
+  argument (for example an IIFE that computes an expected value) as a
+  catch-only assertion. Only a <code>try</code> in the test body sets catch-only.</li>
+<li>Python no longer extracts a decorated test twice with a wrong duplicate
+  name.</li>
+<li>Rust only treats <code>#[test]</code>, <code>#[tokio::test]</code>, <code>#[rstest]</code>, <code>#[quickcheck]</code>,
+  and <code>#[proptest]</code> as test markers, not test-only <code>#[cfg(test)]</code> functions.
+  Calls to same-file assertion helpers (including transitive helpers and a
+  plain <code>assert(...)</code> helper) now count as assertions.</li>
+<li>PAR009 skips dynamically named tests, treats renamed tests (similar name, or
+  same position with a shared keyword, including folding into an existing test
+  name) and tests moved to another changed test file as moves, not removals.</li>
+<li>Corrected the declared minimum Rust version to 1.90. The dependency tree
+  (tree-sitter 0.27) requires 1.90, so the CI minimum-version job failed on 1.85.</li>
+<li>Made an integration test independent of CRLF line endings so it passes on
+  Windows.</li>
+</ul>
+<h2 id="060-2026-12-26">[0.6.0] - 2026-12-26</h2>
+<h3 id="added_2">Added</h3>
+<ul>
+<li><code>parrot install-agent [--tool claude|codex|cursor|all]</code>: writes a Parrot
+  skill file for Claude Code, Codex, and Cursor, a Claude Code <code>Stop</code> hook that
+  blocks the end of a turn while static findings remain, and merges the hook
+  into <code>.claude/settings.json</code> without touching other keys or duplicating it.</li>
+<li>GitHub Action <code>comment</code> input: posts or updates one pull-request comment with
+  the SARIF findings (deduped with a hidden marker, requires
+  <code>pull-requests: write</code>).</li>
+<li>Monorepo runner detection: JavaScript/TypeScript and Python runs detect the
+  runner from the nearest package manifest for changed files, run the package's
+  test binary from that package directory, and keep scope paths package-relative.</li>
+<li><code>docs/AGENTS.md</code> with the agent workflow and manual setup.</li>
+</ul>
+<h2 id="050-2026-12-26">[0.5.0] - 2026-12-26</h2>
+<h3 id="added_3">Added</h3>
+<ul>
+<li>Incremental mutation cache in <code>.parrot/cache.json</code>: results are keyed by
+  language, file, byte range, operator, replacement, source hash, and test
+  scope fingerprint. Repeated runs reuse results and report <code>cached</code> in JSON.
+  Disable with <code>--no-cache</code> or <code>cache = false</code> in <code>.parrot.toml</code>.</li>
+<li>Call-based test selection for JavaScript and Python: when no test file
+  changed, unchanged test files that call a changed production function are
+  selected automatically (merged with changed test files). Disable with
+  <code>--no-test-selection</code> or <code>test_selection = false</code>.</li>
+<li>New mutation operators <code>MUT_BOOL_FLIP</code> (<code>true</code> ↔ <code>false</code>) and
+  <code>MUT_EMPTY_STRING</code> (returned string literal becomes <code>""</code>).</li>
+<li>Mutants whose mutated source no longer parses are dropped from the plan.</li>
+<li>Survivor hints: text and Markdown reports explain why each surviving mutant
+  probably passed, based on its operator.</li>
+<li>Jest fixture and end-to-end integration test; <code>summary.cached</code> in JSON.</li>
+</ul>
+<h2 id="040-2026-12-26">[0.4.0] - 2026-12-26</h2>
+<h3 id="added_4">Added</h3>
+<ul>
+<li><code>PAR006</code> (error): tautological assertions that can never fail, such as
+  <code>expect(x).toBe(x)</code>, <code>expect(true).toBe(true)</code>, <code>assert x == x</code>,
+  <code>assert True</code>, <code>assert_eq!(x, x)</code>, and <code>assert!(true)</code>.</li>
+<li><code>PAR007</code> (error): assertions inside <code>try</code>/<code>catch</code> or <code>try</code>/<code>except</code> where the
+  handler swallows the failure instead of rethrowing or asserting.</li>
+<li><code>PAR008</code> (warning): skip, focus, or ignore directives added in the diff
+  (<code>.skip</code>, <code>.only</code>, <code>.todo</code>, <code>@pytest.mark.skip</code>, <code>skipif</code>, <code>xfail</code>,
+  <code>pytest.skip</code>, <code>skipTest</code>, <code>#[ignore]</code>).</li>
+<li><code>PAR009</code> (warning): tests removed or weakened compared with the base revision
+  (a test deleted, a test file deleted, or fewer assertions than before). A
+  test at the same position with a new name counts as a rename, not a removal.</li>
+<li><code>PAR010</code> (error): tests that only exercise mocks, with no project code running
+  under their assertions. Skipped when <code>PAR003</code> already reports the test.</li>
+<li><code>PAR011</code> (warning): production functions changed in the diff while no test
+  changed. Off by default; enable with <code>[rules] PAR011 = "warning"</code>.</li>
+<li>SARIF rule metadata for all new rules.</li>
+</ul>
+<h2 id="030-2026-12-26">[0.3.0] - 2026-12-26</h2>
+<h3 id="added_5">Added</h3>
+<ul>
+<li>Optional <code>.parrot.toml</code> config: per-rule <code>off</code>/<code>warning</code>/<code>error</code>, <code>ignore_paths</code>,
+  <code>ignore_tests</code>, extra <code>assertion_helpers</code>, <code>max_mutants</code>,
+  <code>timeout_multiplier</code>, <code>jobs</code>, and <code>fail_on</code>. Unknown keys are errors.</li>
+<li>Inline suppression comments: <code>parrot-ignore PAR004 reason</code> on a finding's line
+  or the line above it; a bare <code>parrot-ignore</code> suppresses every rule.</li>
+<li><code>--baseline &lt;file&gt;</code> and <code>--write-baseline &lt;file&gt;</code> to accept existing findings
+  and survivors for legacy repositories. Suppressed counts are reported in the
+  JSON summary (<code>suppressed_findings</code>, <code>suppressed_survivors</code>).</li>
+<li><code>--fail-on &lt;none|errors|findings|survivors&gt;</code> exit policy. The default stays
+  <code>findings</code>; <code>--fail-on-survivors</code> maps to <code>survivors</code>.</li>
+<li><code>--config &lt;file&gt;</code> to point at a config file outside the repository root.</li>
+</ul>
+<h3 id="changed">Changed</h3>
+<ul>
+<li>Snapshots (PAR005) now require a fixture next to the test file and named after
+  it, not just any <code>.snap</code> file in the repository.</li>
+</ul>
+<h2 id="020-2026-12-26">[0.2.0] - 2026-12-26</h2>
+<h3 id="added_6">Added</h3>
+<ul>
+<li>Report formats <code>--format sarif</code>, <code>--format github</code>, and <code>--format markdown</code>.
+  SARIF includes rule metadata, snippets, and stable fingerprints so alerts
+  deduplicate across runs. Surviving mutants are reported as <code>PAR-MUT</code> alerts.</li>
+<li><code>--report-only</code> flag: run normally but always exit <code>0</code> on a completed run.
+  Use it for first-time CI adoption and for report-only pull requests.</li>
+<li><code>SECURITY.md</code>, <code>CONTRIBUTING.md</code>, issue templates, and a GitHub Actions CI
+  workflow (fmt, clippy, test on Linux, macOS, and Windows, plus the minimum
+  supported Rust version).</li>
+<li>GitHub Action (<code>action.yml</code>): installs <code>parrot-audit</code>, runs a diff audit,
+  writes and uploads SARIF to code scanning, and applies the parrot exit code.</li>
+<li>Release workflow for tagged versions: prebuilt Linux/macOS/Windows archives
+  with SHA-256 checksums, and <code>cargo-binstall</code> metadata in <code>Cargo.toml</code>.</li>
+<li>Install instructions in the README and a CI section in <code>docs/CLI.md</code>.</li>
+</ul>
+<h3 id="changed_1">Changed</h3>
+<ul>
+<li>The CLI now keeps progress on stderr for SARIF output, like JSON.</li>
+</ul>
+<h2 id="010-2026-12-01">[0.1.0] - 2026-12-01</h2>
+<p>Initial public version.</p>
+<ul>
+<li>Diff-scoped static rules <code>PAR001</code>-<code>PAR005</code> for TypeScript/JavaScript,
+  Python, and Rust.</li>
+<li>Diff-scoped mutation testing with five operators and cargo/pytest/vitest
+  runners, isolated copies, timeouts, and signal-safe restoration.</li>
+<li>Range mode, dry run, JSON output, exit-code policy, and benchmark fixtures.</li>
+</ul>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

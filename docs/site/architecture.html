@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html" class="active">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="architecture">Architecture</h1>
+<p><code>parrot</code> is a single Rust binary with two stages: a static AST audit and a
+diff-scoped mutation run. Both stages share one parsed view of the changed code.</p>
+<h2 id="pipeline">Pipeline</h2>
+<pre><code class="language-text">git diff
+   │
+   ▼
+changed files + added line numbers
+   │
+   ▼
+tree-sitter parse ──► language-neutral IR ──► PAR001–PAR005
+   │                         │
+   │                         └────────────► mutant plan
+   │
+   ▼
+test scope + project runner
+   │
+   ▼
+isolated baseline ──► mutants ──► restore ──► report (text/JSON)
+</code></pre>
+<ol>
+<li>Discover the repository and collect a zero-context diff (<code>git diff -U0</code>) plus
+   untracked files in working-tree mode.</li>
+<li>Read each changed file from the correct revision and parse it with tree-sitter.</li>
+<li>Lower tests, assertions, mocks, and production functions into the IR.</li>
+<li>Evaluate rules against added test functions and the cross-file production index.</li>
+<li>Generate mutants on added operators inside changed production functions.</li>
+<li>Run a baseline and the mutants in isolated copies, restoring every touched file.</li>
+<li>Emit stable terminal or JSON output and apply the exit-code policy.</li>
+</ol>
+<h2 id="modules">Modules</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/main.rs</code></td>
+<td>Clap CLI, option validation, exit codes.</td>
+</tr>
+<tr>
+<td><code>src/lib.rs</code></td>
+<td>Orchestration, diff analysis, rule/mutant assembly, report creation.</td>
+</tr>
+<tr>
+<td><code>src/git.rs</code></td>
+<td>Repository discovery, diff parsing, revision reads, snapshot fixtures.</td>
+</tr>
+<tr>
+<td><code>src/ast/mod.rs</code></td>
+<td>Language detection, IR types, normalization and mirror heuristics.</td>
+</tr>
+<tr>
+<td><code>src/ast/typescript.rs</code></td>
+<td>TypeScript/JavaScript lowering.</td>
+</tr>
+<tr>
+<td><code>src/ast/python.rs</code></td>
+<td>Python lowering.</td>
+</tr>
+<tr>
+<td><code>src/ast/rust.rs</code></td>
+<td>Rust lowering.</td>
+</tr>
+<tr>
+<td><code>src/rules.rs</code></td>
+<td>PAR001–PAR005 and finding construction.</td>
+</tr>
+<tr>
+<td><code>src/mutator.rs</code></td>
+<td>Operator definitions, mutant generation, byte-range application.</td>
+</tr>
+<tr>
+<td><code>src/runner.rs</code></td>
+<td>Runner detection, scoped commands, isolation, timeouts, parsing, signals.</td>
+</tr>
+<tr>
+<td><code>src/report.rs</code></td>
+<td>Deterministic text/JSON output and exit policy.</td>
+</tr>
+</tbody>
+</table>
+<p>The IR is intentionally small: test functions with calls, assertions, mocks, and
+snapshot lines; production functions with normalized returns and raw expressions.
+Rule and mutation decisions never depend on the grammar at the decision point.</p>
+<h2 id="range-mode">Range mode</h2>
+<p><code>parrot diff &lt;range&gt;</code> must test the right-hand revision, not a dirty working tree.</p>
+<ol>
+<li>Parse the right-hand revision from the range (if one exists).</li>
+<li>Materialize it with <code>git archive</code> piped into <code>tar</code> under a tracked temp dir.</li>
+<li>Overlay gitignored local paths (dependency/build outputs such as
+   <code>node_modules</code>, <code>.venv</code>, and <code>target</code>) using hardlinks.</li>
+<li>Read changed sources with <code>git show &lt;rev&gt;:&lt;path&gt;</code>.</li>
+<li>Detect the runner from the snapshot, then run the baseline and mutants there.</li>
+</ol>
+<p>Git submodules and <code>.git</code> metadata are not materialized. Working-tree mode uses
+the user's checkout directly and includes untracked files.</p>
+<h2 id="isolation-and-restoration">Isolation and restoration</h2>
+<ul>
+<li>Each worker gets a hardlink copy of the repository (<code>cp -al</code>), excluding <code>.git</code>.</li>
+<li>Mutations are written to a unique temp file and atomically renamed into place.
+  Renaming breaks the hardlink, so the user's original inode is never modified.</li>
+<li>Every touched file is registered with a restore guard. RAII restores on normal
+  return and panic.</li>
+<li>A SIGINT/SIGTERM handler kills running test process groups, restores files, and
+  removes temp copies before exiting <code>130</code>.</li>
+<li>Test commands run in their own process group and are killed on timeout.</li>
+<li>If copy creation fails, an in-place fallback uses the same restore registry.</li>
+</ul>
+<h2 id="determinism">Determinism</h2>
+<ul>
+<li>Findings are sorted by file, line, rule, and test name.</li>
+<li>Mutants are sorted by operator priority, file, byte position, and replacement,
+  deduplicated, capped, then assigned stable IDs.</li>
+<li>Summary maps use ordered collections; JSON field order is fixed by the struct.</li>
+<li>Test output parsing is normalized before reporting.</li>
+</ul>
+<p>The same diff and the same test suite produce the same finding and mutant
+ordering; only timings and raw test output vary between runs.</p>
+<h2 id="extending">Extending</h2>
+<p><strong>Language.</strong> Add a <code>Language</code> variant with its grammar and extension mapping,
+then implement test/function lowering in a new <code>src/ast/&lt;language&gt;.rs</code> module.
+Populate assertions, mocks, calls, normalized returns, and snapshot lines.</p>
+<p><strong>Runner.</strong> Extend runner detection with the project manifest and installed
+binary, add its command construction (including changed-file scope), and parse its
+verbose or JSON output into passed/failed test names.</p>
+<p><strong>Rule.</strong> Add a function in <code>rules.rs</code>, call it from <code>evaluate</code>, and consume only
+IR plus diff evidence. Add a unit test and a fixture under <code>tests/fixtures/</code>.</p>
+<p><strong>Mutator.</strong> Recognize the relevant node kinds in the visitor, emit an operator
+with a priority, and cover it with a generation unit test. Keep replacements
+syntactically valid for every supported language.</p>
+<h2 id="tests-and-benchmarks">Tests and benchmarks</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tests/integration.rs</code></td>
+<td>Real git repos, tree-sitter parsing, baseline/mutation runs, signals, dry run, range isolation.</td>
+</tr>
+<tr>
+<td><code>tests/fixtures/</code></td>
+<td>TypeScript, Python, and Rust projects for static, mutation, range, baseline-failure, and signal paths.</td>
+</tr>
+<tr>
+<td><code>benches/oss_corpus.rs</code></td>
+<td>Static throughput and end-to-end runs over fetched corpus data.</td>
+</tr>
+<tr>
+<td><code>scripts/</code></td>
+<td>Reproducible corpus fetchers; outputs stay gitignored.</td>
+</tr>
+</tbody>
+</table>
+<p>Run <code>cargo test</code>, <code>cargo clippy --all-targets</code>, and <code>cargo bench --bench
+oss_corpus</code>. See <a href="benchmarks.html">BENCHMARKS.md</a> for measured results.</p>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mutation testing - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html" class="active">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="mutation-testing">Mutation testing</h1>
+<p>Mutation testing checks whether the test suite actually constrains the changed
+production code. <code>parrot</code> applies a small, deterministic set of mutations to
+operators on added lines, runs the relevant tests for each one, and reports
+whether the suite noticed.</p>
+<h2 id="what-gets-mutated">What gets mutated</h2>
+<ul>
+<li>Only <strong>production functions</strong> whose span overlaps an added line.</li>
+<li>Only <strong>operators and literals on added lines</strong> — unchanged code is untouched.</li>
+<li>Test files are excluded from mutation generation.</li>
+<li>Duplicate mutants (same file, byte range, replacement) are removed.</li>
+<li>Mutants that make the file fail to parse are dropped, so invalid-syntax
+  no-ops cannot show up as trivially killed.</li>
+<li>The plan is sorted by operator priority, file, position, and replacement, then
+  capped by <code>--max-mutants</code> (default <code>25</code>). IDs are assigned as <code>M001</code>, <code>M002</code>, …</li>
+</ul>
+<p>This keeps a diff-scoped run fast and focused, unlike whole-function or
+whole-repository mutation tools.</p>
+<h2 id="operators">Operators</h2>
+<table>
+<thead>
+<tr>
+<th>Operator</th>
+<th>Mutations</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MUT_GUARD_DELETE</code></td>
+<td>Replaces an <code>if</code> condition guarding an early <code>return</code>/<code>throw</code>/<code>raise</code>/<code>panic</code>/<code>Err(...)</code> with <code>false</code> / <code>False</code>.</td>
+<td><code>if (!user) return;</code> → <code>if (false) return;</code></td>
+</tr>
+<tr>
+<td><code>MUT_BOUNDARY</code></td>
+<td>Flips boundaries and equality: <code>&lt;</code>↔<code>&lt;=</code>, <code>&gt;</code>↔<code>&gt;=</code>, <code>==</code>↔<code>!=</code>, <code>===</code>↔<code>!==</code>; Python <code>is</code>↔<code>is not</code>, <code>in</code>↔<code>not in</code>.</td>
+<td><code>total &lt; limit</code> → <code>total &lt;= limit</code></td>
+</tr>
+<tr>
+<td><code>MUT_COND_INVERT</code></td>
+<td>Negates an <code>if</code> condition and flips boolean AND/OR operators.</td>
+<td><code>if (a &amp;&amp; b)</code> → <code>if (!(a &amp;&amp; b))</code></td>
+</tr>
+<tr>
+<td><code>MUT_RETURN_ZERO</code></td>
+<td>Replaces a return value or implicit return with a neutral value: <code>undefined</code>, <code>None</code>, or <code>Default::default()</code>.</td>
+<td><code>return price * qty</code> → <code>return undefined</code></td>
+</tr>
+<tr>
+<td><code>MUT_ARITH</code></td>
+<td>Swaps <code>+</code>↔<code>-</code>, <code>*</code>↔<code>/</code>; turns a constant <code>1</code> into <code>0</code>.</td>
+<td><code>subtotal + tax</code> → <code>subtotal - tax</code></td>
+</tr>
+<tr>
+<td><code>MUT_BOOL_FLIP</code></td>
+<td>Flips boolean literals <code>true</code>↔<code>false</code>.</td>
+<td><code>if (ok === true)</code> → <code>if (ok === false)</code></td>
+</tr>
+<tr>
+<td><code>MUT_EMPTY_STRING</code></td>
+<td>Replaces a returned string literal with <code>""</code>.</td>
+<td><code>return "gold"</code> → <code>return ""</code></td>
+</tr>
+</tbody>
+</table>
+<p>Already-neutral returns (<code>0</code>, <code>None</code>, <code>null</code>, <code>false</code>, <code>()</code>, <code>""</code>, <code>vec![]</code>, …)
+and already-zero literals are not mutated, including Rust tail expressions such
+as <code>None</code> (which would otherwise become the equivalent <code>Default::default()</code>).
+Rust tail expressions and concise arrow-function bodies count as implicit
+returns.</p>
+<h2 id="execution-model">Execution model</h2>
+<ol>
+<li><strong>Baseline.</strong> The selected test scope runs once in an isolated copy. If it
+   fails, mutation is skipped and the command exits <code>3</code>.</li>
+<li><strong>Per-mutant run.</strong> Each mutant is applied inside a worker copy, the tests run,
+   and the original bytes are restored before the next mutant. For Rust, a
+   scoped <code>cargo test --no-run</code> compile step runs first with its own 180 s budget,
+   so the per-mutant timeout only bounds test execution, not recompilation.</li>
+<li><strong>Classification.</strong> A failing test run kills the mutant; a passing run means it
+   survived. A mutant that does not compile is killed with the failing test name
+   <code>compile error</code>. Timeouts and setup failures are reported separately.</li>
+</ol>
+<p>Timeouts are <code>max(1s, baseline duration × --timeout-multiplier)</code> (default
+multiplier <code>3</code>). Test commands run in their own process group, so a hung suite is
+killed with its children.</p>
+<p>Rust runs serially to reuse one incremental <code>target/</code> directory. JavaScript and
+Python use up to <code>--jobs</code> workers (default: available CPUs, capped at 4).</p>
+<h2 id="speed-test-selection-and-caching">Speed: test selection and caching</h2>
+<p><strong>Test selection.</strong> When no test file changed, JavaScript and Python runs scan
+unchanged test files for tests that call a changed production function and
+scope the run to those files (changed test files stay in scope too). The
+search is capped at 400 candidate test files per run. Disable with
+<code>--no-test-selection</code> or <code>test_selection = false</code> in <code>.parrot.toml</code>.</p>
+<p><strong>Incremental cache.</strong> Each mutant result is stored in <code>.parrot/cache.json</code>
+(add <code>.parrot/</code> to <code>.gitignore</code>) under a key built from the language, file,
+byte range, operator, replacement, a hash of the mutated file's source, and a
+fingerprint of the test scope (runner selection plus every in-scope test file's
+content). A repeated run on unchanged code reuses the stored status and
+passing tests without rerunning the mutant; the baseline still runs once.
+Disable with <code>--no-cache</code> or <code>cache = false</code>. The cache is local and safe to
+delete at any time.</p>
+<h2 id="statuses">Statuses</h2>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>KILLED</code></td>
+<td>At least one scoped test failed against the mutant.</td>
+</tr>
+<tr>
+<td><code>SURVIVED</code></td>
+<td>The suite still passed; the behavior is unconstrained.</td>
+</tr>
+<tr>
+<td><code>TIMED_OUT</code></td>
+<td>The mutant exceeded its timeout. Usually treated as suspicious.</td>
+</tr>
+<tr>
+<td><code>SKIPPED</code></td>
+<td>The mutant could not be applied or the command could not start.</td>
+</tr>
+<tr>
+<td><code>BASELINE_FAILED</code></td>
+<td>The baseline was red, so no mutant result is meaningful.</td>
+</tr>
+</tbody>
+</table>
+<p>Text reports show these statuses in uppercase. JSON uses lowercase values:
+<code>killed</code>, <code>survived</code>, <code>timed_out</code>, <code>skipped</code>, and <code>baseline_failed</code>.</p>
+<p>Text and Markdown reports show the surviving mutant's diff, a one-line hint
+for its operator (for example "no test checks values at and around this
+boundary"), and the passing test names, which are the fastest clue about which
+test should have caught it. JSON results include <code>"cached": true</code> for entries
+reused from the cache, and <code>summary.cached</code> counts them.</p>
+<h2 id="dry-run">Dry run</h2>
+<p>Use <code>--dry-run</code> to review the plan without starting a test process:</p>
+<pre><code class="language-sh">parrot diff main..HEAD --dry-run
+</code></pre>
+<pre><code class="language-text">mutation: 2 mutant(s) planned (dry run)
+  M001 MUT_BOUNDARY  src/pricing.ts:14  applyDiscount()
+    boundary: &lt; becomes &lt;=
+  M002 MUT_ARITH  src/pricing.ts:22  applyDiscount()
+    arithmetic: * becomes /
+</code></pre>
+<p>The same plan appears in JSON as <code>planned_mutants</code>, with <code>dry_run: true</code>.
+<code>--max-mutants 0</code> disables mutation entirely.</p>
+<h2 id="tuning">Tuning</h2>
+<pre><code class="language-sh"># Spend more time only on the most suspicious operator classes
+parrot diff main..HEAD --max-mutants 10 --timeout-multiplier 5
+
+# Make CI fail when behavior is unconstrained
+parrot diff origin/main...HEAD --fail-on-survivors
+
+# Keep static checks and skip test execution entirely
+parrot check --static-only
+
+# More parallel workers for a JS/Python diff
+parrot diff main..HEAD --jobs 8
+</code></pre>
+<p>Survivors are not automatically defects: a survivor may be an equivalent mutant,
+an intentionally unconstrained edge case, or a real missing test. Start with the
+reported line and the passing tests, add a focused assertion, and rerun.</p>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

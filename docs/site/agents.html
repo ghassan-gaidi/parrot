@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coding agent integration - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html" class="active">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="coding-agent-integration">Coding agent integration</h1>
+<p>Coding agents (Claude Code, Codex, Cursor, and others) write tests that pass
+without proving anything. Put Parrot in the agent's loop so it checks its own
+work before it commits or claims a test is done.</p>
+<h2 id="one-command">One command</h2>
+<pre><code class="language-sh">parrot install-agent              # Claude Code + Codex + Cursor
+parrot install-agent --tool claude
+parrot install-agent --tool cursor
+parrot install-agent --tool codex
+</code></pre>
+<p>The command writes:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.parrot/agent/SKILL.md</code></td>
+<td>Canonical instructions, readable by any agent.</td>
+</tr>
+<tr>
+<td><code>.claude/skills/parrot/SKILL.md</code></td>
+<td>Claude Code skill.</td>
+</tr>
+<tr>
+<td><code>.claude/hooks/parrot-stop.sh</code></td>
+<td>Claude Code <code>Stop</code> hook: exits <code>2</code> with the static findings when <code>parrot check --static-only</code> reports anything.</td>
+</tr>
+<tr>
+<td><code>.claude/settings.json</code></td>
+<td>Merges the Stop hook entry; other keys are kept and a second run does not duplicate the hook.</td>
+</tr>
+<tr>
+<td><code>.cursor/rules/parrot.mdc</code></td>
+<td>Always-applied Cursor rule.</td>
+</tr>
+<tr>
+<td><code>.codex/parrot.md</code></td>
+<td>Codex instructions; include it from <code>AGENTS.md</code> (for example <code>@.codex/parrot.md</code>).</td>
+</tr>
+</tbody>
+</table>
+<p>Add <code>.parrot/</code> to <code>.gitignore</code>, and commit the agent files you want the team
+to share. <code>install-agent</code> is idempotent and does not overwrite unrelated
+settings.</p>
+<h2 id="what-the-agent-is-told">What the agent is told</h2>
+<ul>
+<li>Before a commit: run <code>parrot check --static-only</code> and fix every finding
+  (<code>PAR001</code>-<code>PAR011</code>). Do not silence findings with <code>parrot-ignore</code>, baselines,
+  or lowered rule severity.</li>
+<li>Before claiming a test is complete: run <code>parrot diff main..HEAD</code> (or
+  <code>parrot</code>). Kill every surviving mutant with a focused assertion; explain
+  equivalent mutants in the final message.</li>
+<li>Never make checks pass by deleting or weakening tests, adding skip/focus
+  directives, catching assertion failures, mocking the code under test, or
+  writing tautological assertions.</li>
+<li>If the baseline fails, fix the suite first: Parrot exits <code>3</code> and skips
+  mutation.</li>
+</ul>
+<h2 id="manual-setup">Manual setup</h2>
+<p>Claude Code (<code>~/.claude/settings.json</code> or <code>.claude/settings.json</code>):</p>
+<pre><code class="language-json">{
+  &quot;hooks&quot;: {
+    &quot;Stop&quot;: [
+      {
+        &quot;matcher&quot;: &quot;&quot;,
+        &quot;hooks&quot;: [{ &quot;type&quot;: &quot;command&quot;, &quot;command&quot;: &quot;.claude/hooks/parrot-stop.sh&quot; }]
+      }
+    ]
+  }
+}
+</code></pre>
+<p>Any agent that reads <code>AGENTS.md</code>: add a short block such as</p>
+<pre><code class="language-md">## Before committing or claiming a test passes
+
+Run `parrot check --static-only` before a commit and `parrot` before claiming a
+test proves anything. Fix every finding and every surviving mutant with real
+assertions. Do not suppress findings or weaken tests to make the checks pass.
+</code></pre>
+<h2 id="ci-backstop">CI backstop</h2>
+<p>The Stop hook only runs locally. Add the GitHub Action with <code>comment: true</code>
+(see <a href="cli.html#github-actions-composite-action">CLI.md</a>) so the same audit is
+posted to the pull request even when an agent skips the hook.</p>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

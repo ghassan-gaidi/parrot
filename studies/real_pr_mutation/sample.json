@@ -1,0 +1,110 @@
+{
+  "source": "studies/real_pr_eval/results.json",
+  "selection": "Merged PRs from the real-PR corpus that had mutation plans or were in prepared checkouts (dependencies installed, baseline green). 25 PRs were selected; 23 were measured; 2 were excluded because their baseline tests fail under the evaluation environment (Node 24), not because of the PR.",
+  "excluded": [
+    {
+      "repo": "unjs/ofetch",
+      "number": 508,
+      "reason": "baseline fails under Node 24: 404 status text changed in undici, unrelated to the PR"
+    },
+    {
+      "repo": "unjs/ofetch",
+      "number": 520,
+      "reason": "baseline fails under Node 24: 204 response returns an empty string instead of undefined, unrelated to the PR"
+    }
+  ],
+  "prs": [
+    {
+      "repo": "bitflags/bitflags",
+      "number": 499
+    },
+    {
+      "repo": "bitflags/bitflags",
+      "number": 484
+    },
+    {
+      "repo": "dtolnay/anyhow",
+      "number": 452
+    },
+    {
+      "repo": "dtolnay/anyhow",
+      "number": 467
+    },
+    {
+      "repo": "dtolnay/semver",
+      "number": 337
+    },
+    {
+      "repo": "dtolnay/semver",
+      "number": 340
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 724
+    },
+    {
+      "repo": "pypa/packaging",
+      "number": 1656
+    },
+    {
+      "repo": "unjs/ofetch",
+      "number": 519
+    },
+    {
+      "repo": "sindresorhus/ky",
+      "number": 757
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 466
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 468
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 467
+    },
+    {
+      "repo": "Kludex/starlette",
+      "number": 3838
+    },
+    {
+      "repo": "Kludex/starlette",
+      "number": 3837
+    },
+    {
+      "repo": "pypa/packaging",
+      "number": 1250
+    },
+    {
+      "repo": "pypa/packaging",
+      "number": 1611
+    },
+    {
+      "repo": "unjs/ofetch",
+      "number": 524
+    },
+    {
+      "repo": "pmndrs/zustand",
+      "number": 3595
+    },
+    {
+      "repo": "pmndrs/zustand",
+      "number": 3615
+    },
+    {
+      "repo": "bitflags/bitflags",
+      "number": 489
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 459
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727
+    }
+  ]
+}

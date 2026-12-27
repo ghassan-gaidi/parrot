@@ -574,6 +574,24 @@ impl Project {
         }
     }
 
+    /// Cargo rebuilds the crate for every mutant. Build first with a separate
+    /// budget so the per-mutant timeout only bounds test execution.
+    fn compile_command(&self, scope: &Scope) -> Option<Command> {
+        if self.kind != RunnerKind::Cargo {
+            return None;
+        }
+        let mut cmd = Command::new("cargo");
+        cmd.args(["test", "--no-run"]);
+        if let Some(target) = &scope.target {
+            cmd.args(["--test", target]);
+        } else if let Some(filter) = &scope.filter {
+            cmd.arg(filter);
+        }
+        cmd.env("CARGO_TERM_COLOR", "never");
+        cmd.env("RUST_BACKTRACE", "0");
+        Some(cmd)
+    }
+
     pub fn command_line(&self, scope: &Scope) -> String {
         let files: Vec<String> = self.scope_paths(scope);
         match self.kind {
@@ -1333,6 +1351,61 @@ impl Runner {
         }
         let project_root = project.work_dir(work_root);
         clear_js_report(&project_root);
+        if let Some(mut compile) = project.compile_command(scope) {
+            compile.current_dir(&project_root);
+            match run_command(compile, work_root, Duration::from_secs(180)) {
+                Ok(r) if r.timed_out => {
+                    if !in_place {
+                        let _ = write_replacing(&target, source.as_bytes());
+                    }
+                    drop(guard);
+                    return MutantResult {
+                        mutant: mutant.clone(),
+                        status: MutantStatus::TimedOut,
+                        duration_ms: r.duration.as_millis() as u64,
+                        passing_tests: Vec::new(),
+                        failing_tests: Vec::new(),
+                        output_tail: tail(&format!("{}{}", r.stdout, r.stderr), 4000),
+                        cached: false,
+                        seq,
+                    };
+                }
+                Ok(r) if !r.success => {
+                    // A mutant that does not compile cannot pass the suite.
+                    if !in_place {
+                        let _ = write_replacing(&target, source.as_bytes());
+                    }
+                    drop(guard);
+                    return MutantResult {
+                        mutant: mutant.clone(),
+                        status: MutantStatus::Killed,
+                        duration_ms: r.duration.as_millis() as u64,
+                        passing_tests: Vec::new(),
+                        failing_tests: vec!["compile error".to_string()],
+                        output_tail: tail(&format!("{}{}", r.stdout, r.stderr), 4000),
+                        cached: false,
+                        seq,
+                    };
+                }
+                Err(e) => {
+                    if !in_place {
+                        let _ = write_replacing(&target, source.as_bytes());
+                    }
+                    drop(guard);
+                    return MutantResult {
+                        mutant: mutant.clone(),
+                        status: MutantStatus::Skipped,
+                        duration_ms: 0,
+                        passing_tests: Vec::new(),
+                        failing_tests: Vec::new(),
+                        output_tail: format!("failed to compile mutant: {e}"),
+                        cached: false,
+                        seq,
+                    };
+                }
+                _ => {}
+            }
+        }
         let mut cmd = project.test_command(work_root, scope);
         cmd.current_dir(&project_root);
         let raw = match run_command(cmd, work_root, timeout) {

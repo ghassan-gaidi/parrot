@@ -1,0 +1,188 @@
+{
+  "corpus": {
+    "prs_measured": 23,
+    "mutants": 126,
+    "killed": 109,
+    "survived": 17,
+    "timed_out": 0,
+    "skipped": 0
+  },
+  "method": "Each surviving mutant was applied to its PR head checkout and the repository's full test suite was run (see scripts/triage_survivors.py and full_suite.json). A survivor the full suite kills is a scope-caused false survivor; one that still passes was then classified by hand as a real gap or an equivalent mutant.",
+  "summary": {
+    "real_gap": 7,
+    "equivalent": 2,
+    "scope_caused": 8
+  },
+  "triage": [
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 459,
+      "mutant": "M001",
+      "file": "impl/src/attr.rs",
+      "line": 252,
+      "operator": "MUT_BOUNDARY",
+      "verdict": "real_gap",
+      "reason": "`turbofish > 0` becomes `turbofish >= 0`, so every `<` token increments the turbofish depth even without `::` before it. No test covers `<` used as a comparison or bound inside a format argument; the full suite (`cargo test --all-features`) still passes."
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 459,
+      "mutant": "M011",
+      "file": "impl/src/attr.rs",
+      "line": 263,
+      "operator": "MUT_COND_INVERT",
+      "verdict": "real_gap",
+      "reason": "One `||` in the `begin_expr` token chain becomes `&&`, which removes one expression-start token from the alternatives (for example `break` or `continue`). No test uses a format argument starting with that token, so the full suite passes."
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 459,
+      "mutant": "M012",
+      "file": "impl/src/attr.rs",
+      "line": 263,
+      "operator": "MUT_COND_INVERT",
+      "verdict": "real_gap",
+      "reason": "Another `||` in the `begin_expr` chain becomes `&&`, dropping a different expression-start token from the alternatives. The full suite does not cover that token at the start of a format argument."
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 459,
+      "mutant": "M013",
+      "file": "impl/src/attr.rs",
+      "line": 263,
+      "operator": "MUT_COND_INVERT",
+      "verdict": "real_gap",
+      "reason": "Another `||` in the `begin_expr` chain becomes `&&`, dropping a different expression-start token from the alternatives. The full suite does not cover that token at the start of a format argument."
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 459,
+      "mutant": "M014",
+      "file": "impl/src/attr.rs",
+      "line": 263,
+      "operator": "MUT_COND_INVERT",
+      "verdict": "real_gap",
+      "reason": "Another `||` in the `begin_expr` chain becomes `&&`, dropping a different expression-start token from the alternatives. The full suite does not cover that token at the start of a format argument."
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 459,
+      "mutant": "M018",
+      "file": "impl/src/attr.rs",
+      "line": 257,
+      "operator": "MUT_ARITH",
+      "verdict": "real_gap",
+      "reason": "`turbofish -= 1` becomes `turbofish -= 0`, so nested turbofish depth never decreases and `>>` is not recognized as two closing tokens. The existing `test_turbofish` still formats the same output; no test pins the nested `>>` behavior."
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 459,
+      "mutant": "M020",
+      "file": "impl/src/attr.rs",
+      "line": 255,
+      "operator": "MUT_BOOL_FLIP",
+      "verdict": "equivalent",
+      "reason": "Returning `true` instead of `false` from the `<` branch of `closes_turbofish` cannot change behavior: `closes_turbofish` is only read in `input.peek(Token![>]) && !closes_turbofish`, and in that branch the current token is `<`, which is followed by `|| input.peek(Token![<])`, so `begin_expr` is true either way."
+    },
+    {
+      "repo": "dtolnay/thiserror",
+      "number": 459,
+      "mutant": "M022",
+      "file": "impl/src/attr.rs",
+      "line": 260,
+      "operator": "MUT_BOOL_FLIP",
+      "verdict": "equivalent",
+      "reason": "Returning `true` instead of `false` from the final `else` branch cannot change behavior: the `else` branch runs only when the current token is neither `<` nor the turbofish `>`, so `input.peek(Token![>]) && !closes_turbofish` is false regardless of `closes_turbofish`."
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727,
+      "mutant": "M001",
+      "file": "src/__private_api.rs",
+      "line": 26,
+      "operator": "MUT_RETURN_ZERO",
+      "verdict": "real_gap",
+      "reason": "`into_kvs` returns `Some(self)`; replacing it with `Default::default()` (None) drops all structured key-values from an enabled logging call. The full suite with the KV features (`cargo test --features std,kv,kv_sval,kv_std,kv_serde`) still passes, so no test asserts the key-value pairs."
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727,
+      "mutant": "M002",
+      "file": "src/kv/key.rs",
+      "line": 46,
+      "operator": "MUT_RETURN_ZERO",
+      "verdict": "scope_caused",
+      "reason": "`Key::from_str` returns `Default::default()` (an empty key). Parrot ran only the changed test file `tests/macros.rs`; the repository's full suite kills this mutant."
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727,
+      "mutant": "M003",
+      "file": "src/kv/key.rs",
+      "line": 53,
+      "operator": "MUT_RETURN_ZERO",
+      "verdict": "scope_caused",
+      "reason": "`Key::from_str_static` returns `Default::default()`. Parrot ran only `tests/macros.rs`; the full suite kills this mutant."
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727,
+      "mutant": "M004",
+      "file": "src/kv/key.rs",
+      "line": 63,
+      "operator": "MUT_RETURN_ZERO",
+      "verdict": "scope_caused",
+      "reason": "`Key::as_str` returns `Default::default()`. Parrot ran only `tests/macros.rs`; the full suite kills this mutant."
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727,
+      "mutant": "M005",
+      "file": "src/kv/key.rs",
+      "line": 74,
+      "operator": "MUT_RETURN_ZERO",
+      "verdict": "scope_caused",
+      "reason": "`Key::to_borrowed_str` returns `Default::default()`. Parrot ran only `tests/macros.rs`; the full suite kills this mutant."
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727,
+      "mutant": "M006",
+      "file": "src/kv/key.rs",
+      "line": 88,
+      "operator": "MUT_RETURN_ZERO",
+      "verdict": "scope_caused",
+      "reason": "`Key::fmt` returns `Default::default()`. Parrot ran only `tests/macros.rs`; the full suite kills this mutant."
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727,
+      "mutant": "M007",
+      "file": "src/kv/key.rs",
+      "line": 141,
+      "operator": "MUT_RETURN_ZERO",
+      "verdict": "scope_caused",
+      "reason": "`sval_support::Key::stream` returns `Default::default()`. Parrot ran only `tests/macros.rs`; the full suite with KV features kills this mutant."
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727,
+      "mutant": "M008",
+      "file": "src/kv/key.rs",
+      "line": 147,
+      "operator": "MUT_RETURN_ZERO",
+      "verdict": "scope_caused",
+      "reason": "`sval_support::Key::stream_ref` returns `Default::default()`. Parrot ran only `tests/macros.rs`; the full suite with KV features kills this mutant."
+    },
+    {
+      "repo": "rust-lang/log",
+      "number": 727,
+      "mutant": "M009",
+      "file": "src/kv/key.rs",
+      "line": 163,
+      "operator": "MUT_RETURN_ZERO",
+      "verdict": "scope_caused",
+      "reason": "`serde_support::Key::serialize` returns `Default::default()`. Parrot ran only `tests/macros.rs`; the full suite with KV features kills this mutant."
+    }
+  ]
+}

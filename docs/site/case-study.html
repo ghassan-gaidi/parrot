@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case study: sharkdp/fd PR #2100 - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html" class="active">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="case-study-sharkdpfd-pr-2100">Case study: sharkdp/fd PR #2100</h1>
+<p>The first public Parrot case study, run against a real merged pull request on
+<strong>2026-12-01</strong> using Parrot <strong>0.1.0</strong>.</p>
+<h2 id="target">Target</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Repository</td>
+<td><a href="https://github.com/sharkdp/fd"><code>sharkdp/fd</code></a></td>
+</tr>
+<tr>
+<td>Popularity</td>
+<td>45,315 GitHub stars</td>
+</tr>
+<tr>
+<td>License</td>
+<td>MIT OR Apache-2.0</td>
+</tr>
+<tr>
+<td>Codebase</td>
+<td>~9,459 lines of Rust; 2.6 MB repository</td>
+</tr>
+<tr>
+<td>Test runner</td>
+<td><code>cargo test</code></td>
+</tr>
+<tr>
+<td>Pull request</td>
+<td><a href="https://github.com/sharkdp/fd/pull/2100">#2100 — fix: don't let <code>--type executable/empty</code> filter out other requested types</a></td>
+</tr>
+<tr>
+<td>Base revision</td>
+<td><code>6cf3302</code></td>
+</tr>
+<tr>
+<td>Audited revision</td>
+<td><code>b80cd53</code></td>
+</tr>
+<tr>
+<td>Diff size</td>
+<td>3 files, +85 / −3</td>
+</tr>
+<tr>
+<td>Relevant changes</td>
+<td><code>src/filetypes.rs</code>, <code>tests/tests.rs</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="why-this-repository">Why this repository</h3>
+<p><code>fd</code> is a good fit for a realistic audit:</p>
+<ul>
+<li>Popular enough that its tests are maintained by people other than the author.</li>
+<li>Small enough to understand the whole diff, but not a toy repository.</li>
+<li>Uses a supported runner and an offline, deterministic test suite.</li>
+<li>The selected PR changes production logic and adds regression tests, which is
+  exactly the shape Parrot is designed to inspect.</li>
+</ul>
+<h3 id="screening">Screening</h3>
+<table>
+<thead>
+<tr>
+<th>Candidate</th>
+<th style="text-align: right;">Stars</th>
+<th style="text-align: right;">Repo size</th>
+<th>Stack</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sharkdp/fd</code></td>
+<td style="text-align: right;">45.3k</td>
+<td style="text-align: right;">2.6 MB</td>
+<td>Rust / cargo test</td>
+<td><strong>Selected</strong></td>
+</tr>
+<tr>
+<td><code>psf/requests</code></td>
+<td style="text-align: right;">54.8k</td>
+<td style="text-align: right;">13.6 MB</td>
+<td>Python / pytest</td>
+<td>Larger suite; not evaluated further</td>
+</tr>
+<tr>
+<td><code>honojs/hono</code></td>
+<td style="text-align: right;">33.2k</td>
+<td style="text-align: right;">10.5 MB</td>
+<td>TypeScript / Vitest</td>
+<td>More dependency and runner setup surface</td>
+</tr>
+<tr>
+<td><code>pallets/click</code></td>
+<td style="text-align: right;">17.9k</td>
+<td style="text-align: right;">5.6 MB</td>
+<td>Python / pytest</td>
+<td>Strong runner-up; src-layout adds an install step</td>
+</tr>
+</tbody>
+</table>
+<p>The goal was not to find the easiest repository. It was to find a credible,
+popular codebase whose test suite could be run without special infrastructure.</p>
+<h2 id="method">Method</h2>
+<p>Parrot was built in release mode and pointed at the PR's merge commit. Range
+mode materializes the right-hand revision, so the audit did not depend on the
+state of the working tree.</p>
+<pre><code class="language-sh">cargo build --release
+
+git clone https://github.com/sharkdp/fd.git
+cd fd
+git checkout b80cd53
+
+# Fast, execution-free pass
+parrot diff b80cd53^1..b80cd53 --static-only
+
+# Full pass: static rules plus every generated mutant
+parrot diff b80cd53^1..b80cd53 --max-mutants 9
+</code></pre>
+<h3 id="environment">Environment</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>OS</td>
+<td>Linux 7.3.0, x86_64</td>
+</tr>
+<tr>
+<td>CPUs</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Rust</td>
+<td>1.99.0</td>
+</tr>
+<tr>
+<td>Cargo</td>
+<td>1.99.0</td>
+</tr>
+<tr>
+<td>Git</td>
+<td>2.43.0</td>
+</tr>
+<tr>
+<td>Parrot</td>
+<td>0.1.0, release build (source <code>3fb2453</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>The source tree was checked before and after the run.</p>
+<h2 id="results">Results</h2>
+<table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Result</th>
+<th style="text-align: right;">Wall time</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Static rules</td>
+<td>2 findings; both manually triaged as false positives</td>
+<td style="text-align: right;">30 ms</td>
+</tr>
+<tr>
+<td>Baseline</td>
+<td>291 tests passed</td>
+<td style="text-align: right;">91.645 s</td>
+</tr>
+<tr>
+<td>Mutants</td>
+<td>9 generated, 9 killed, 0 survived, 0 timed out</td>
+<td style="text-align: right;">108.319 s total</td>
+</tr>
+<tr>
+<td>Cleanup</td>
+<td>Working tree unchanged; no <code>parrot-copy-*</code> directories left</td>
+<td style="text-align: right;">—</td>
+</tr>
+</tbody>
+</table>
+<p>Parrot exited with status <code>1</code> because static findings were present. Mutation
+alone did not fail the run: every generated mutant was killed.</p>
+<p>The baseline dominates the wall time because Rust must compile the test suite
+inside the isolated revision snapshot. After the baseline, the nine mutant runs
+took approximately <strong>16.7 seconds total</strong>, or <strong>~1.85 seconds per mutant</strong>. Peak
+resident memory was <strong>682 MB</strong>.</p>
+<blockquote>
+<p><strong>Scope note (2026-12-01):</strong> this run used the full Rust suite because the
+changed integration test file could not be selected by cargo at the time. After
+the <code>--test</code> scoping fix made for the seeded study, the same audit runs the 126
+tests in <code>tests/tests.rs</code> only and still kills 9/9 mutants. The numbers above
+are the original 0.1.0 measurements.</p>
+</blockquote>
+<h2 id="static-findings">Static findings</h2>
+<p>Parrot reported two <code>PAR001</code> errors:</p>
+<pre><code class="language-text">static: 2 finding(s)
+  PAR001 error tests/tests.rs:1664  test_type_executable_combined_with_symlink
+    test 'test_type_executable_combined_with_symlink' exercises code but never asserts on state or a return value
+    &gt; fn test_type_executable_combined_with_symlink() {
+    fix: assert a concrete return value or resulting state
+  PAR001 error tests/tests.rs:1706  test_type_empty_combined_with_symlink
+    test 'test_type_empty_combined_with_symlink' exercises code but never asserts on state or a return value
+    &gt; fn test_type_empty_combined_with_symlink() {
+    fix: assert a concrete return value or resulting state
+</code></pre>
+<h3 id="triage-both-are-false-positives">Triage: both are false positives</h3>
+<p>Both tests assert through the project's helper:</p>
+<pre><code class="language-rust">te.assert_output(
+    &amp;[&quot;--type&quot;, &quot;executable&quot;, &quot;--type&quot;, &quot;symlink&quot;],
+    &quot;executable-file.sh\nsymlink\nbroken_symlink&quot;,
+);
+</code></pre>
+<p><code>TestEnv::assert_output</code> is defined in <code>tests/testenv/mod.rs</code>:</p>
+<pre><code class="language-rust">pub fn assert_output(&amp;self, args: &amp;[&amp;str], expected: &amp;str) {
+    self.assert_output_subdirectory(&quot;.&quot;, args, expected)
+}
+
+pub fn assert_output_subdirectory&lt;P: AsRef&lt;Path&gt;&gt;(
+    &amp;self,
+    path: P,
+    args: &amp;[&amp;str],
+    expected: &amp;str,
+) {
+    let expected = normalize_output(expected, true, self.normalize_line);
+    let actual = self.assert_success_and_get_normalized_output(path, args);
+
+    if expected != actual {
+        panic!(&quot;{}&quot;, format_output_error(args, &amp;expected, &amp;actual));
+    }
+}
+</code></pre>
+<p>The tests do verify behavior. PAR001 only sees the outer helper call and does not
+follow it to the <code>assert_eq!</code>/<code>panic!</code> inside, so both findings are false
+positives.</p>
+<p>This is a real precision problem, not a cosmetic one: a developer using Parrot
+as an advisory check would have to dismiss both findings. A safe improvement is
+to recognize assertion helper calls whose method name starts with <code>assert_</code>
+(for example, <code>assert_output</code>), then verify with a regression fixture. A
+configurable helper allowlist would handle helpers with other names without
+pretending every helper is an assertion.</p>
+<blockquote>
+<p><strong>Update (2026-12-01):</strong> assertion-helper recognition was added while running
+the second case study. Re-running
+<code>parrot diff b80cd53^1..b80cd53 --static-only</code> on this revision now reports
+<strong>0 static findings</strong>. The triage above is kept as a record of the original
+0.1.0 behavior. See <a href="case-study-2.html"><code>CASE_STUDY_2.md</code></a>.</p>
+</blockquote>
+<h2 id="mutation-results">Mutation results</h2>
+<p>The PR changed condition logic in <code>FileTypes::should_ignore</code>. Parrot generated
+nine condition-inversion mutants across the changed expressions.</p>
+<pre><code class="language-text">mutation [cargo test]: baseline passed (291 tests, 91645ms) — scope tests/tests.rs
+  9 mutant(s): 9 killed, 0 survived, 0 timed out, 0 skipped
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Mutant</th>
+<th>Operator</th>
+<th>Location</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M001</td>
+<td><code>MUT_COND_INVERT</code></td>
+<td><code>src/filetypes.rs:51</code></td>
+<td>killed</td>
+</tr>
+<tr>
+<td>M002</td>
+<td><code>MUT_COND_INVERT</code></td>
+<td><code>src/filetypes.rs:52</code></td>
+<td>killed</td>
+</tr>
+<tr>
+<td>M003</td>
+<td><code>MUT_COND_INVERT</code></td>
+<td><code>src/filetypes.rs:62</code></td>
+<td>killed</td>
+</tr>
+<tr>
+<td>M004</td>
+<td><code>MUT_COND_INVERT</code></td>
+<td><code>src/filetypes.rs:62</code></td>
+<td>killed</td>
+</tr>
+<tr>
+<td>M005</td>
+<td><code>MUT_COND_INVERT</code></td>
+<td><code>src/filetypes.rs:52</code></td>
+<td>killed</td>
+</tr>
+<tr>
+<td>M006</td>
+<td><code>MUT_COND_INVERT</code></td>
+<td><code>src/filetypes.rs:65</code></td>
+<td>killed</td>
+</tr>
+<tr>
+<td>M007</td>
+<td><code>MUT_COND_INVERT</code></td>
+<td><code>src/filetypes.rs:66</code></td>
+<td>killed</td>
+</tr>
+<tr>
+<td>M008</td>
+<td><code>MUT_COND_INVERT</code></td>
+<td><code>src/filetypes.rs:65</code></td>
+<td>killed</td>
+</tr>
+<tr>
+<td>M009</td>
+<td><code>MUT_COND_INVERT</code></td>
+<td><code>src/filetypes.rs:52</code></td>
+<td>killed</td>
+</tr>
+</tbody>
+</table>
+<p>No survivor means the regression tests genuinely constrain the changed logic.
+That is the correct outcome for a bug-fix PR that added targeted tests; it is not
+evidence that the whole <code>fd</code> suite is strong.</p>
+<h2 id="what-worked">What worked</h2>
+<ul>
+<li><strong>Range mode was correct.</strong> The audit used the PR's right-hand revision, not
+  the current working tree.</li>
+<li><strong>Mutation scope was useful.</strong> Only the changed <code>filetypes.rs</code> logic was
+  mutated; the baseline still exercised the full Rust suite.</li>
+<li><strong>Every generated mutant was killed.</strong> No timeout or runner-interpretation
+  problems appeared.</li>
+<li><strong>Cleanup held.</strong> The working tree was unchanged and no temporary copies
+  remained.</li>
+<li><strong>The output was actionable.</strong> Each survivor/finding identifies a file, line,
+  rule, and test.</li>
+</ul>
+<h2 id="what-needs-work">What needs work</h2>
+<ul>
+<li><strong>PAR001 did not recognize this project's custom assertion helper.</strong> Both
+  findings (2/2) were false positives on the new tests in this PR. Fixed after
+  the second case study; a re-run reports 0 findings.</li>
+<li><strong>Cold Rust runs are not instant.</strong> 91.6 seconds of the 108.3-second run was
+  the baseline build/test; the mutation engine itself was much cheaper.</li>
+<li><strong>One PR is not a precision study.</strong> This sample is intentionally small and
+  was selected because it contains tests. It cannot establish false-positive
+  rates across an ecosystem.</li>
+<li><strong>Equivalent mutants were not evaluated.</strong> All mutants were killed, so this
+  run does not test survivor classification.</li>
+</ul>
+<h2 id="recommendation">Recommendation</h2>
+<p>Use Parrot today as an <strong>advisory PR check</strong>, not a blocking gate. On this
+sample, mutation results were trustworthy; static results needed manual review.</p>
+<p>Before making static findings merge-blocking, add assertion-helper recognition
+and rerun this case study alongside several PRs that contain weak tests. Until
+then, <code>--fail-on-survivors</code> is the safer failure mode: it gates on concrete
+mutation evidence rather than heuristic findings.</p>
+<h2 id="reproduction-notes">Reproduction notes</h2>
+<p>A full clone is recommended so <code>b80cd53^1</code> is available:</p>
+<pre><code class="language-sh">git clone https://github.com/sharkdp/fd.git
+cd fd
+git checkout b80cd53
+
+parrot diff b80cd53^1..b80cd53 --static-only
+parrot diff b80cd53^1..b80cd53 --max-mutants 9
+</code></pre>
+<p>The first command needs no test execution. The second compiles and runs the
+project's suite inside Parrot's isolated snapshot; expect the first run to pay
+the full build cost.</p>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

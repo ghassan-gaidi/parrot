@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contributing - Parrot</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html" class="active">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<h1 id="contributing">Contributing</h1>
+<p>Thanks for helping improve Parrot. Issues and pull requests are welcome.</p>
+<h2 id="development-setup">Development setup</h2>
+<p>Requirements: Rust 1.90 or newer, Git, and (for mutation tests on other
+projects) the target project's own test runner.</p>
+<pre><code class="language-sh">cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+cargo build --release
+</code></pre>
+<p>The integration tests in <code>tests/</code> create real temporary git repositories from
+<code>tests/fixtures/</code> and run real cargo/pytest/vitest processes. They need a C
+compiler and network-free access to the toolchains already installed on the
+machine.</p>
+<h2 id="adding-a-rule">Adding a rule</h2>
+<ol>
+<li>Extend the language-neutral IR in <code>src/ast/mod.rs</code> if the rule needs a new
+   fact. Lower that fact in each of <code>typescript.rs</code>, <code>python.rs</code>, and
+   <code>rust.rs</code>.</li>
+<li>Add the rule function in <code>src/rules.rs</code> and call it from <code>evaluate</code>.</li>
+<li>Add a unit test in <code>rules.rs</code> and an integration fixture under
+   <code>tests/fixtures/</code>.</li>
+<li>Document the rule in <code>docs/RULES.md</code> with a weak example, a good example,
+   and the severity.</li>
+</ol>
+<p>Keep rule behavior stable after release. New checks get new rule IDs instead
+of changing an existing rule's meaning.</p>
+<h2 id="adding-a-language-or-runner">Adding a language or runner</h2>
+<p>Follow <code>docs/ARCHITECTURE.md</code>. Lowering goes in <code>src/ast/&lt;language&gt;.rs</code>; runner
+detection, command construction, and output parsing go in <code>src/runner.rs</code>.
+Every new runner needs an integration fixture that proves detection, scoping,
+baseline parsing, and restoration.</p>
+<h2 id="pull-requests">Pull requests</h2>
+<ul>
+<li>Keep one logical change per commit.</li>
+<li>Run the three commands above locally.</li>
+<li>Describe what you changed and how you checked it. Include a failing example
+  for new rules and false-positive fixes.</li>
+<li>Update <code>CHANGELOG.md</code> under <code>[Unreleased]</code>.</li>
+</ul>
+<h2 id="reporting-a-wrong-finding">Reporting a wrong finding</h2>
+<p>Open a bug report with the rule ID, the smallest test that triggers it, and
+the output of <code>parrot ... --format json</code>. A false positive is a real bug.</p>
+<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+</body>
+</html>

@@ -235,6 +235,10 @@ Accept one finding with a comment on the line or the line above it:
 
 ## Documentation
 
+The documents below are also published as a static site in
+[`docs/site/`](docs/site/index.html) (open the file, or rebuild it with
+`python3 scripts/build_docs_site.py`).
+
 | Document | Contents |
 |---|---|
 | [docs/RULES.md](docs/RULES.md) | PAR001–PAR011: triggers, examples, fixes. |
@@ -255,6 +259,7 @@ Accept one finding with a comment on the line or the line above it:
 cargo test
 cargo clippy --all-targets
 cargo build --release
+pip install markdown && python3 scripts/build_docs_site.py   # rebuild docs/site
 ```
 
 ## License
