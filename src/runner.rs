@@ -2,10 +2,11 @@
 //! guaranteed working-tree restoration.
 //!
 //! Safety model:
-//! * Normal operation never mutates the user's working tree. Each worker gets a
-//!   hardlink copy of the repo; mutated files are written through a fresh inode
-//!   (temp file + rename) so hardlinked originals are never touched.
-//! * If hardlink/copy isolation is impossible, we fall back to in-place
+//! * Normal operation never mutates the user's working tree. Each worker gets
+//!   its own copy of the repo (reflinked where the filesystem supports it).
+//!   Symlinks are preserved, so writes through an absolute symlink still reach
+//!   its target.
+//! * If copy isolation is impossible, we fall back to in-place
 //!   mutation protected by a global restore registry and an RAII `Drop` guard.
 //! * SIGINT/SIGTERM restore every registered file, remove temp copies, and exit
 //!   130.
@@ -722,25 +723,7 @@ fn copy_repo(root: &Path) -> Result<TrackedTemp> {
         }
         let src = entry.path();
         let dst = dest.join(&name);
-        let linked = Command::new("cp")
-            .arg("-al")
-            .arg(&src)
-            .arg(&dst)
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if !linked {
-            let copied = Command::new("cp")
-                .args(["-a", "--reflink=auto"])
-                .arg(&src)
-                .arg(&dst)
-                .status()
-                .map(|s| s.success())
-                .unwrap_or(false);
-            if !copied {
-                let _ = Command::new("cp").arg("-a").arg(&src).arg(&dst).status();
-            }
-        }
+        copy_path(&src, &dst);
         if !dst.exists() {
             return Err(anyhow::anyhow!(
                 "could not copy {} into the isolated test workspace",
@@ -836,34 +819,28 @@ fn snapshot_revision(repo_root: &Path, rev: &str) -> Result<TrackedTemp> {
                         let child = child?;
                         let target = dst.join(child.file_name());
                         if !target.exists() {
-                            link_or_copy(&child.path(), &target);
+                            copy_path(&child.path(), &target);
                         }
                     }
                     continue;
                 }
                 continue;
             }
-            link_or_copy(&src, &dst);
+            copy_path(&src, &dst);
         }
     }
     Ok(temp)
 }
 
-fn link_or_copy(src: &Path, dst: &Path) {
-    let linked = Command::new("cp")
-        .arg("-al")
-        .arg(src)
-        .arg(dst)
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
-    if linked {
-        return;
-    }
+/// Copy `src` to `dst` without sharing inodes. Hardlinks are unsafe here: a
+/// test that writes a file in place would write through to the user's tree.
+/// `--reflink=auto` keeps the copy cheap on copy-on-write filesystems.
+fn copy_path(src: &Path, dst: &Path) {
     let copied = Command::new("cp")
         .args(["-a", "--reflink=auto"])
         .arg(src)
         .arg(dst)
+        .stderr(Stdio::null())
         .status()
         .map(|s| s.success())
         .unwrap_or(false);
@@ -1003,7 +980,7 @@ impl Runner {
     ) -> Result<RunOutcome> {
         // Range mode must test the right-hand revision, not the working tree.
         // Materialize that revision once; gitignored dependency/build dirs are
-        // hardlinked in from the user's tree so node_modules/target still work.
+        // copied in from the user's tree so node_modules/target still work.
         let snapshot = match revision {
             Some(rev) => Some(
                 snapshot_revision(repo_root, rev)
@@ -1087,7 +1064,7 @@ impl Runner {
             });
         }
 
-        // Isolation: try hardlink copies first, fall back to in-place guards.
+        // Isolation: try separate copies first, fall back to in-place guards.
         let mut copies: Vec<Option<TrackedTemp>> = Vec::new();
         let mut isolated = true;
         let workers = if project.kind == RunnerKind::Cargo {
@@ -1424,18 +1401,22 @@ impl Runner {
                     };
                 }
                 Ok(r) if !r.success => {
-                    // A mutant that does not compile cannot pass the suite.
+                    // A mutant that does not compile says nothing about the
+                    // tests, so it must not count as killed.
                     if !in_place {
                         let _ = write_replacing(&target, source.as_bytes());
                     }
                     drop(guard);
                     return MutantResult {
                         mutant: mutant.clone(),
-                        status: MutantStatus::Killed,
+                        status: MutantStatus::Skipped,
                         duration_ms: r.duration.as_millis() as u64,
                         passing_tests: Vec::new(),
-                        failing_tests: vec!["compile error".to_string()],
-                        output_tail: tail(&format!("{}{}", r.stdout, r.stderr), 4000),
+                        failing_tests: Vec::new(),
+                        output_tail: format!(
+                            "mutant did not compile\n{}",
+                            tail(&format!("{}{}", r.stdout, r.stderr), 4000)
+                        ),
                         cached: false,
                         survivor_group: None,
                         seq,
@@ -1624,6 +1605,24 @@ mod tests {
             "{}",
             report.output_tail
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn isolated_copy_does_not_write_through_to_original() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("data")).unwrap();
+        let original = dir.path().join("data/notes.txt");
+        fs::write(&original, b"precious").unwrap();
+        let copy = copy_repo(dir.path()).unwrap();
+        fs::OpenOptions::new()
+            .append(true)
+            .open(copy.path().join("repo/data/notes.txt"))
+            .unwrap()
+            .write_all(b" overwritten")
+            .unwrap();
+        assert_eq!(fs::read_to_string(&original).unwrap(), "precious");
     }
 
     #[test]

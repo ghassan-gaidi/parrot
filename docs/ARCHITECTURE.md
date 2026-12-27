@@ -65,7 +65,7 @@ Rule and mutation decisions never depend on the grammar at the decision point.
 1. Parse the right-hand revision from the range (if one exists).
 2. Materialize it with `git archive` piped into `tar` under a tracked temp dir.
 3. Overlay gitignored local paths (dependency/build outputs such as
-   `node_modules`, `.venv`, and `target`) using hardlinks.
+   `node_modules`, `.venv`, and `target`) as copies.
 4. Read changed sources with `git show <rev>:<path>`.
 5. Detect the runner from the snapshot, then run the baseline and mutants there.
 
@@ -74,9 +74,11 @@ the user's checkout directly and includes untracked files.
 
 ## Isolation and restoration
 
-- Each worker gets a hardlink copy of the repository (`cp -al`), excluding `.git`.
+- Each worker gets its own copy of the repository, excluding `.git`
+  (`cp -a --reflink=auto`, so copy-on-write filesystems stay cheap). Hardlinks
+  are not used, because a test that writes a file in place would change the
+  original. Symlinks are preserved and can still point outside the copy.
 - Mutations are written to a unique temp file and atomically renamed into place.
-  Renaming breaks the hardlink, so the user's original inode is never modified.
 - Every touched file is registered with a restore guard. RAII restores on normal
   return and panic.
 - A SIGINT/SIGTERM handler kills running test process groups, restores files, and

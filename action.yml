@@ -51,9 +51,11 @@ runs:
 
     - name: Install parrot
       shell: bash
+      env:
+        PARROT_VERSION: ${{ inputs.version }}
       run: |
-        if [ -n "${{ inputs.version }}" ]; then
-          cargo binstall --no-confirm --locked "parrot-audit@${{ inputs.version }}"
+        if [ -n "$PARROT_VERSION" ]; then
+          cargo binstall --no-confirm --locked "parrot-audit@$PARROT_VERSION"
         else
           cargo binstall --no-confirm --locked parrot-audit
         fi
@@ -61,17 +63,22 @@ runs:
     - name: Run parrot
       id: audit
       shell: bash
+      env:
+        PARROT_RANGE: ${{ inputs.range }}
+        PARROT_ARGS: ${{ inputs.args }}
+        SARIF_FILE: ${{ inputs.sarif-file }}
       run: |
-        range="${{ inputs.range }}"
+        # Inputs arrive as environment variables so their contents are never
+        # evaluated as shell code.
+        read -ra extra <<< "${PARROT_ARGS//$'\n'/ }"
+        # Save the exit code so the report is uploaded before the step fails.
         set +e
-        # --report-only keeps the step green while the report is written; the
-        # exit code is saved and applied in the last step.
-        parrot diff $range --format sarif --report-only ${{ inputs.args }} > "${{ inputs.sarif-file }}"
+        parrot diff ${PARROT_RANGE:+"$PARROT_RANGE"} --format sarif "${extra[@]}" > "$SARIF_FILE"
         code=$?
         set -e
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
         if [ "$code" -ne 0 ]; then
-          cat "${{ inputs.sarif-file }}"
+          cat "$SARIF_FILE"
         fi
 
     - name: Upload SARIF to code scanning
@@ -87,6 +94,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         SARIF_FILE: ${{ inputs.sarif-file }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
         python3 - <<'PY' > /tmp/parrot-comment.md
         import json, os
@@ -116,7 +124,7 @@ runs:
         else:
             print('No findings.')
         PY
-        pr="${{ github.event.pull_request.number }}"
+        pr="$PR_NUMBER"
         existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$pr/comments" --paginate --jq '.[] | select(.body | contains("<!-- parrot-audit -->")) | .id' | head -1)
         if [ -n "$existing" ]; then
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -F body=@/tmp/parrot-comment.md > /dev/null
@@ -126,4 +134,6 @@ runs:
     - name: Apply exit code
       if: ${{ inputs.fail-on-findings == 'true' && steps.audit.outputs.exit-code != '0' }}
       shell: bash
-      run: exit ${{ steps.audit.outputs.exit-code }}
+      env:
+        PARROT_EXIT: ${{ steps.audit.outputs.exit-code }}
+      run: exit "$PARROT_EXIT"

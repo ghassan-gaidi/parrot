@@ -6,6 +6,18 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Data safety:** isolated test copies no longer hardlink to the original
+  files. In 1.2.0 and earlier, a test that wrote a file in place during a
+  mutation run changed the file in your repository.
+- The GitHub Action no longer passes `--report-only`, so `fail-on-findings` and
+  `--fail-on-survivors` now fail the step. Workflows that relied on a green
+  check must pass `--report-only` in `args`.
+- The GitHub Action no longer interpolates inputs into shell scripts. `args` is
+  split on whitespace and shell quoting inside it is no longer interpreted.
+- Mutants that do not compile are reported as skipped instead of killed.
+
 ### Changed
 
 - Documentation layout: `BENCHMARKS.md` moved to `docs/`, the two case
