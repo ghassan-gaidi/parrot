@@ -87,6 +87,14 @@ struct Cli {
     /// Disable call-based test selection (run every test file in scope)
     #[arg(long, global = true)]
     no_test_selection: bool,
+
+    /// Run every test for each language instead of the narrowed scope
+    #[arg(long, global = true)]
+    full_suite: bool,
+
+    /// Report a survivor after one passing run (skip the confirmation re-run)
+    #[arg(long, global = true)]
+    no_confirm_survivors: bool,
 }
 
 #[derive(Subcommand)]
@@ -110,11 +118,21 @@ enum Command {
         #[arg(long, default_value = "all")]
         tool: String,
     },
+    /// Run a small MCP server (stdio) so coding agents can call Parrot
+    Mcp,
 }
 
 fn main() {
     let cli = Cli::parse();
     runner::install_signal_handlers();
+
+    if matches!(cli.command, Some(Command::Mcp)) {
+        if let Err(e) = parrot::mcp::serve() {
+            eprintln!("parrot: {e:#}");
+            std::process::exit(2);
+        }
+        std::process::exit(0);
+    }
 
     if let Some(Command::InstallAgent { tool }) = &cli.command {
         let result = std::env::current_dir()
@@ -143,7 +161,7 @@ fn main() {
         Some(Command::Check { range, static_only }) => {
             (range.clone(), cli.static_only || *static_only)
         }
-        Some(Command::InstallAgent { .. }) | None => (None, cli.static_only),
+        Some(Command::InstallAgent { .. }) | Some(Command::Mcp) | None => (None, cli.static_only),
     };
     let mode = match range {
         Some(r) if !r.trim().is_empty() => DiffMode::Range(r),
@@ -175,6 +193,8 @@ fn main() {
         config: cli.config,
         no_cache: cli.no_cache,
         no_test_selection: cli.no_test_selection,
+        full_suite: cli.full_suite,
+        confirm_survivors: !cli.no_confirm_survivors,
     };
 
     match parrot::run(options) {

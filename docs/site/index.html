@@ -77,6 +77,9 @@ cargo install --locked parrot-audit
 # Prebuilt binary
 cargo binstall parrot-audit
 
+# Install script (Linux x86_64, macOS Intel and Apple Silicon)
+curl -fsSL https://raw.githubusercontent.com/ghassan-gaidi/parrot/main/scripts/install.sh | sh
+
 # From source (Rust 1.90 or newer)
 git clone https://github.com/ghassan-gaidi/parrot.git
 cd parrot &amp;&amp; cargo install --path .
@@ -96,7 +99,12 @@ parrot diff main..HEAD --fail-on-survivors
 <p>Parrot writes a grouped, colored report to the terminal by default (plain
 when piped). Add <code>--tui</code> to browse findings, survivors, and mutants in a
 full-screen view with a <code>?</code> help overlay. Use <code>--format json</code>,
-<code>--format sarif</code>, <code>--format markdown</code>, or <code>--format github</code> for CI.</p>
+<code>--format sarif</code>, <code>--format markdown</code>, <code>--format github</code>, or <code>--format html</code>
+for CI and reports. Agents can call Parrot through <code>parrot mcp</code> (a small
+stdio MCP server).</p>
+<p>Survivors are re-checked with one repeat run, so a flaky pass is not reported
+as a gap. Each survivor is grouped as <code>no test calls this function</code> or
+<code>tests call this function, but none pin this behavior</code>.</p>
 <h2 id="works-with-your-stack">Works with your stack</h2>
 <div class="table-wrap"><table>
 <thead>
@@ -134,7 +142,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ghassan-gaidi/parrot@v1.1.0
+      - uses: ghassan-gaidi/parrot@v1
         with:
           range: origin/${{ github.base_ref }}...HEAD
           args: --static-only --report-only
@@ -195,8 +203,16 @@ line above it. To accept old findings in bulk, run
 <td>Write agent skill files and a Stop hook.</td>
 </tr>
 <tr>
+<td><code>parrot mcp</code></td>
+<td>Run a small stdio MCP server so coding agents can call Parrot.</td>
+</tr>
+<tr>
 <td><code>--tui</code></td>
 <td>Browse findings, survivors, and mutants in an interactive terminal view.</td>
+</tr>
+<tr>
+<td><code>--full-suite</code></td>
+<td>Run every test for each language instead of the narrowed scope.</td>
 </tr>
 <tr>
 <td><code>--dry-run</code></td>
@@ -216,7 +232,7 @@ line above it. To accept old findings in bulk, run
 </tr>
 <tr>
 <td><code>--format &lt;format&gt;</code></td>
-<td>Output <code>text</code>, <code>json</code>, <code>sarif</code>, <code>github</code>, or <code>markdown</code>.</td>
+<td>Output <code>text</code>, <code>json</code>, <code>sarif</code>, <code>github</code>, <code>markdown</code>, or <code>html</code>.</td>
 </tr>
 </tbody>
 </table></div>

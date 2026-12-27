@@ -6,6 +6,49 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `--format html`: a single-file, self-contained HTML report (no scripts, no
+  network requests) with findings, survivors, and a table of all mutants.
+- `parrot mcp`: a small stdio MCP server with one tool, `audit_diff`, so coding
+  agents can run the audit and get the JSON report without shell parsing.
+- `scripts/install.sh`: a one-line installer for the prebuilt Linux x86_64 and
+  macOS archives, with SHA-256 verification.
+- `--full-suite` flag and `full_suite` config key to run every test for each
+  language when the narrowed scope is not trusted.
+- Survivor groups: each surviving mutant gets `survivor_group` in JSON
+  (`no_coverage` when no test calls the changed function, `needs_test` when
+  tests call it but none pin the behavior). Text, Markdown, HTML, and the TUI
+  show the label.
+- `--no-confirm-survivors` flag and `confirm_survivors` config key to skip the
+  survivor confirmation run.
+
+### Changed
+
+- Rust test scope now includes library unit tests (`cargo test --lib --test
+  <name>`) when the scope is one integration test file, and call-based test
+  selection now applies to Rust as well as JavaScript and Python. This removes
+  the main source of scope-caused false survivors in the real-PR study (8 of
+  17 survivors).
+- A survived mutant is applied and run once more before it is reported, so a
+  single flaky pass is not reported as a coverage gap.
+- PAR001 reports macro-only smoke tests (a Rust test body that only invokes
+  macros, such as `log!`) as a warning with an `ignore_tests` hint instead of
+  an error.
+
+### Fixed
+
+- PAR009 treats a reworded test name as a rename when most words of the
+  shorter name are shared, and does not report fewer assertions when the old
+  expressions all survive inside new combined assertions (for example
+  `t.true(a); t.true(b)` merged into `t.true(a && b)`).
+- A baseline run that executes zero tests (for example a cargo filter that
+  matches nothing) is now a failed baseline (exit `3`) instead of reporting
+  every mutant as killed or survived.
+- Removed the unused `walkdir` dependency.
+- Docs: fixed the action example version and JSON version in `docs/CLI.md`, and
+  the rule range and report formats in `docs/ARCHITECTURE.md`.
+
 ## [1.1.0] - 2026-12-27
 
 ### Added

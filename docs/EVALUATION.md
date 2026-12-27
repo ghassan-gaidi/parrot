@@ -1,6 +1,6 @@
 # Real-world PR evaluation
 
-This is the trust-gate evaluation for the 1.0.0 release: Parrot's static audit
+This is the trust-gate evaluation for the 1.0 release: Parrot's static audit
 run on merged pull requests from public repositories, with every finding
 triaged by hand, plus mutation-mode runs on a subset of those PRs. The raw
 static data is under `studies/real_pr_eval/`:

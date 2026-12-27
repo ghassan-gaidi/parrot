@@ -284,7 +284,13 @@ fn inspect_call(node: Node<'_>, src: &[u8], acc: &mut Acc) {
 
     // --- assertion matchers ------------------------------------------------
     if let Some((kind, expected_node, matcher)) = classify_call(&ftext, node, src) {
-        let mut expected = expected_node.map(|n| normalize(n, src));
+        // Only equality assertions compare against an oracle. Other kinds keep
+        // the raw first argument for merge and rename checks (PAR009); it must
+        // not become a normalized expected value.
+        let mut expected = match kind {
+            AssertionKind::Equality => expected_node.map(|n| normalize(n, src)),
+            _ => None,
+        };
         if matches!(kind, AssertionKind::Equality) && expected.is_none() {
             expected = Some("()".into());
         }
@@ -478,7 +484,7 @@ fn classify_call<'a>(
         // the oracle second; jest/chai put it first.
         AssertionKind::Equality if node_assert || ava => arg(1).or_else(|| arg(0)),
         AssertionKind::Equality => arg(0).or_else(|| arg(1)),
-        _ => None,
+        _ => arg(0),
     };
     Some((kind, expected, last))
 }

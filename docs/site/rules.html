@@ -116,7 +116,11 @@ test(&quot;creates user&quot;, async () =&gt; {
   expect(user.id).toBeDefined();
 });
 </code></pre>
-<p>If a test has no calls and no assertions, it is ignored rather than reported.</p>
+<p>If a test has no calls and no assertions, it is ignored rather than reported.
+A test whose body is only macro invocations (for example <code>log!(...)</code> in Rust)
+is reported as a warning instead of an error, because these tests often act as
+compile or smoke checks. Add such a test name to <code>ignore_tests</code> if it is not
+useful to review.</p>
 <p>Two precision exceptions apply. A test that calls a project assertion helper
 (<code>assert_output(...)</code>, <code>assertSnapshot(...)</code> — names starting with <code>assert_</code> or
 <code>assert</code> plus a capital letter) is not reported, because the helper's body is
@@ -237,7 +241,10 @@ it.only(&quot;applies discount&quot;, () =&gt; { ... });
 <p>Compares each changed test file against the base revision and reports tests
 that were deleted, test files that were deleted, and tests that now have fewer
 assertions than before. A test at the same position under a new name counts as
-a rename, not a removal.</p>
+a rename, not a removal. A reworded name also counts as a rename when most
+words of the shorter name are shared (at least two). Fewer assertions are not
+reported when the old expressions all survive inside new combined assertions,
+for example <code>t.true(a); t.true(b)</code> merged into <code>t.true(a &amp;&amp; b)</code>.</p>
 <pre><code class="language-diff">-  it(&quot;rejects expired tokens&quot;, () =&gt; {
 -    expect(verify(token)).toBe(false);
 -  });

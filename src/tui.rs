@@ -372,6 +372,10 @@ fn mutant_rows(result: &MutantResult) -> Vec<DetailRow> {
     }
     if result.status == MutantStatus::Survived {
         rows.push(blank());
+        if let Some(group) = result.survivor_group {
+            rows.push(heading("Group"));
+            rows.push(plain(format!("  {}", group.label())));
+        }
         rows.push(heading("Hint"));
         rows.push(plain(format!(
             "  {}",
@@ -880,6 +884,7 @@ mod tests {
             failing_tests: vec![],
             output_tail: String::new(),
             cached: false,
+            survivor_group: None,
             seq: 0,
         };
         let run = RunOutcome {

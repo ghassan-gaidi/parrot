@@ -12,7 +12,7 @@ git diff
 changed files + added line numbers
    │
    ▼
-tree-sitter parse ──► language-neutral IR ──► PAR001–PAR005
+tree-sitter parse ──► language-neutral IR ──► PAR001–PAR011
    │                         │
    │                         └────────────► mutant plan
    │
@@ -20,7 +20,7 @@ tree-sitter parse ──► language-neutral IR ──► PAR001–PAR005
 test scope + project runner
    │
    ▼
-isolated baseline ──► mutants ──► restore ──► report (text/JSON)
+isolated baseline ──► mutants ──► confirm survivors ──► restore ──► report
 ```
 
 1. Discover the repository and collect a zero-context diff (`git diff -U0`) plus
@@ -43,10 +43,16 @@ isolated baseline ──► mutants ──► restore ──► report (text/JSO
 | `src/ast/typescript.rs` | TypeScript/JavaScript lowering. |
 | `src/ast/python.rs` | Python lowering. |
 | `src/ast/rust.rs` | Rust lowering. |
-| `src/rules.rs` | PAR001–PAR005 and finding construction. |
+| `src/rules.rs` | PAR001–PAR011 and finding construction. |
 | `src/mutator.rs` | Operator definitions, mutant generation, byte-range application. |
 | `src/runner.rs` | Runner detection, scoped commands, isolation, timeouts, parsing, signals. |
-| `src/report.rs` | Deterministic text/JSON output and exit policy. |
+| `src/report.rs` | Deterministic text, JSON, SARIF, GitHub, Markdown, and HTML output, plus the exit policy. |
+| `src/config.rs` | Optional `.parrot.toml` parsing and glob matching. |
+| `src/cache.rs` | Incremental mutation cache (`.parrot/cache.json`). |
+| `src/baseline.rs` | Accepted findings and survivors for legacy repositories. |
+| `src/agent.rs` | `parrot install-agent` skill files and Stop hook. |
+| `src/tui.rs` | Interactive terminal view (`--tui`) built on ratatui. |
+| `src/mcp.rs` | Small stdio MCP server (`parrot mcp`) for coding agents. |
 
 The IR is intentionally small: test functions with calls, assertions, mocks, and
 snapshot lines; production functions with normalized returns and raw expressions.
@@ -76,6 +82,9 @@ the user's checkout directly and includes untracked files.
 - A SIGINT/SIGTERM handler kills running test process groups, restores files, and
   removes temp copies before exiting `130`.
 - Test commands run in their own process group and are killed on timeout.
+- A survived mutant is applied and run once more before it is reported, so a
+  single flaky pass is not reported as a gap. Disable with
+  `--no-confirm-survivors`.
 - If copy creation fails, an in-place fallback uses the same restore registry.
 
 ## Determinism

@@ -382,6 +382,10 @@ pub struct Scope {
     /// because integration test names do not contain the file stem, so a name
     /// filter would select zero tests.
     pub target: Option<String>,
+    /// Also run library unit tests with a cargo integration target
+    /// (`cargo test --lib --test <target>`). Changed integration tests are
+    /// often not the only tests that cover a changed function.
+    pub include_lib: bool,
 }
 
 impl Scope {
@@ -517,6 +521,9 @@ impl Project {
             RunnerKind::Cargo => {
                 let mut cmd = Command::new("cargo");
                 cmd.arg("test");
+                if scope.include_lib {
+                    cmd.arg("--lib");
+                }
                 if let Some(target) = &scope.target {
                     cmd.args(["--test", target]);
                 } else if let Some(filter) = &scope.filter {
@@ -582,6 +589,9 @@ impl Project {
         }
         let mut cmd = Command::new("cargo");
         cmd.args(["test", "--no-run"]);
+        if scope.include_lib {
+            cmd.arg("--lib");
+        }
         if let Some(target) = &scope.target {
             cmd.args(["--test", target]);
         } else if let Some(filter) = &scope.filter {
@@ -595,15 +605,18 @@ impl Project {
     pub fn command_line(&self, scope: &Scope) -> String {
         let files: Vec<String> = self.scope_paths(scope);
         match self.kind {
-            RunnerKind::Cargo => format!(
-                "cargo test{}",
-                scope
-                    .target
-                    .as_ref()
-                    .map(|t| format!(" --test {t}"))
-                    .or_else(|| scope.filter.as_ref().map(|f| format!(" {f}")))
-                    .unwrap_or_default()
-            ),
+            RunnerKind::Cargo => {
+                let lib = if scope.include_lib { " --lib" } else { "" };
+                format!(
+                    "cargo test{lib}{}",
+                    scope
+                        .target
+                        .as_ref()
+                        .map(|t| format!(" --test {t}"))
+                        .or_else(|| scope.filter.as_ref().map(|f| format!(" {f}")))
+                        .unwrap_or_default()
+                )
+            }
             RunnerKind::Vitest => format!("vitest run {}", files.join(" ")),
             RunnerKind::Jest => format!("jest {}", files.join(" ")),
             RunnerKind::Pytest => format!("{} -m pytest -v {}", self.python, files.join(" ")),
@@ -894,6 +907,26 @@ impl MutantStatus {
     }
 }
 
+/// Cause label for a survived mutant, so reviews can start with the easiest
+/// case. Filled by the orchestration layer after the run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SurvivorGroup {
+    /// No test in scope calls the changed function.
+    NoCoverage,
+    /// Tests call the function, but none of them pins this behavior.
+    NeedsTest,
+}
+
+impl SurvivorGroup {
+    pub fn label(self) -> &'static str {
+        match self {
+            SurvivorGroup::NoCoverage => "no test calls this function",
+            SurvivorGroup::NeedsTest => "tests call this function, but none pin this behavior",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct MutantResult {
     pub mutant: Mutant,
@@ -905,6 +938,9 @@ pub struct MutantResult {
     /// True when the result came from the incremental cache.
     #[serde(default)]
     pub cached: bool,
+    /// Group for a survived mutant. Absent for other statuses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub survivor_group: Option<SurvivorGroup>,
     #[serde(skip)]
     pub seq: usize,
 }
@@ -933,6 +969,9 @@ pub struct RunnerOptions {
     pub timeout_multiplier: f64,
     pub jobs: usize,
     pub quiet: bool,
+    /// Run a survived mutant one more time before reporting it. A second
+    /// passing run rules out a flaky pass that would look like a coverage gap.
+    pub confirm_survivors: bool,
 }
 
 use crate::cache::{self, Cache, CacheEntry};
@@ -1028,6 +1067,7 @@ impl Runner {
                     failing_tests: Vec::new(),
                     output_tail: reason.clone(),
                     cached: false,
+                    survivor_group: None,
                     seq,
                 })
                 .collect();
@@ -1088,6 +1128,7 @@ impl Runner {
                     failing_tests: Vec::new(),
                     output_tail: "baseline tests failed; mutation skipped".into(),
                     cached: false,
+                    survivor_group: None,
                     seq,
                 })
                 .collect();
@@ -1132,6 +1173,7 @@ impl Runner {
                             failing_tests: entry.failing_tests.clone(),
                             output_tail: entry.output_tail.clone(),
                             cached: true,
+                            survivor_group: None,
                             seq,
                         });
                         continue;
@@ -1229,13 +1271,22 @@ impl Runner {
             }
         };
         let (passed, failing) = project.parse(&project_root, &raw);
+        let mut ok = raw.success && !failing.iter().any(|f| !f.is_empty());
+        let mut output = format!("{}{}", raw.stdout, raw.stderr);
+        if ok && passed.is_empty() {
+            // A green run with zero parsed tests means the scope matched
+            // nothing (for example a wrong cargo name filter). Reporting
+            // every mutant against an empty baseline would be misleading.
+            ok = false;
+            output.push_str("\nparrot: baseline ran no tests for this scope");
+        }
         Ok(BaselineReport {
-            ok: raw.success && !failing.iter().any(|f| !f.is_empty()),
+            ok,
             duration_ms: raw.duration.as_millis() as u64,
             passed: passed.len(),
             failing: failing.len(),
             command: project.command_line(scope),
-            output_tail: tail(&format!("{}{}", raw.stdout, raw.stderr), 4000),
+            output_tail: tail(&output, 4000),
         })
     }
 
@@ -1346,6 +1397,7 @@ impl Runner {
                 failing_tests: Vec::new(),
                 output_tail: format!("failed to apply mutant: {e}"),
                 cached: false,
+                survivor_group: None,
                 seq,
             };
         }
@@ -1367,6 +1419,7 @@ impl Runner {
                         failing_tests: Vec::new(),
                         output_tail: tail(&format!("{}{}", r.stdout, r.stderr), 4000),
                         cached: false,
+                        survivor_group: None,
                         seq,
                     };
                 }
@@ -1384,6 +1437,7 @@ impl Runner {
                         failing_tests: vec!["compile error".to_string()],
                         output_tail: tail(&format!("{}{}", r.stdout, r.stderr), 4000),
                         cached: false,
+                        survivor_group: None,
                         seq,
                     };
                 }
@@ -1400,48 +1454,78 @@ impl Runner {
                         failing_tests: Vec::new(),
                         output_tail: format!("failed to compile mutant: {e}"),
                         cached: false,
+                        survivor_group: None,
                         seq,
                     };
                 }
                 _ => {}
             }
         }
-        let mut cmd = project.test_command(work_root, scope);
-        cmd.current_dir(&project_root);
-        let raw = match run_command(cmd, work_root, timeout) {
-            Ok(r) => r,
-            Err(e) => {
-                if !in_place {
-                    let _ = write_replacing(&target, source.as_bytes());
+        let status;
+        let passed;
+        let failing;
+        let output_tail;
+        let mut duration_ms = 0u64;
+        let mut attempts = 0u32;
+        loop {
+            attempts += 1;
+            let mut cmd = project.test_command(work_root, scope);
+            cmd.current_dir(&project_root);
+            let raw = match run_command(cmd, work_root, timeout) {
+                Ok(r) => r,
+                Err(e) => {
+                    if !in_place {
+                        let _ = write_replacing(&target, source.as_bytes());
+                    }
+                    drop(guard);
+                    return MutantResult {
+                        mutant: mutant.clone(),
+                        status: MutantStatus::Skipped,
+                        duration_ms: 0,
+                        passing_tests: Vec::new(),
+                        failing_tests: Vec::new(),
+                        output_tail: format!("failed to run tests: {e}"),
+                        cached: false,
+                        survivor_group: None,
+                        seq,
+                    };
                 }
-                drop(guard);
-                return MutantResult {
-                    mutant: mutant.clone(),
-                    status: MutantStatus::Skipped,
-                    duration_ms: 0,
-                    passing_tests: Vec::new(),
-                    failing_tests: Vec::new(),
-                    output_tail: format!("failed to run tests: {e}"),
-                    cached: false,
-                    seq,
-                };
+            };
+            let (p, f) = project.parse(&project_root, &raw);
+            duration_ms += raw.duration.as_millis() as u64;
+            if raw.timed_out {
+                status = MutantStatus::TimedOut;
+                passed = p;
+                failing = f;
+                output_tail = tail(&format!("{}{}", raw.stdout, raw.stderr), 4000);
+                break;
             }
-        };
-        let (passed, failing) = project.parse(&project_root, &raw);
+            if raw.success {
+                // A survivor claims that the tests cannot detect this change.
+                // Confirm it with one repeat run so a single flaky pass is not
+                // reported as a coverage gap.
+                if attempts == 1 && self.options.confirm_survivors {
+                    continue;
+                }
+                status = MutantStatus::Survived;
+                passed = p;
+                failing = f;
+                output_tail = tail(&format!("{}{}", raw.stdout, raw.stderr), 4000);
+                break;
+            }
+            status = MutantStatus::Killed;
+            passed = p;
+            failing = f;
+            output_tail = tail(&format!("{}{}", raw.stdout, raw.stderr), 4000);
+            break;
+        }
 
-        // Restore before classifying so the tree is clean even if parsing panics.
+        // Restore before classifying so the tree is clean even if logging panics.
         if !in_place {
             let _ = write_replacing(&target, source.as_bytes());
         }
         drop(guard);
 
-        let status = if raw.timed_out {
-            MutantStatus::TimedOut
-        } else if raw.success {
-            MutantStatus::Survived
-        } else {
-            MutantStatus::Killed
-        };
         if !self.options.quiet {
             eprintln!(
                 "  [{seq}] {} {} {}:{}",
@@ -1454,11 +1538,12 @@ impl Runner {
         MutantResult {
             mutant: mutant.clone(),
             status,
-            duration_ms: raw.duration.as_millis() as u64,
+            duration_ms,
             passing_tests: passed,
             failing_tests: failing,
-            output_tail: tail(&format!("{}{}", raw.stdout, raw.stderr), 4000),
+            output_tail,
             cached: false,
+            survivor_group: None,
             seq,
         }
     }
@@ -1516,6 +1601,7 @@ mod tests {
                 timeout_multiplier: 2.0,
                 jobs: 1,
                 quiet: true,
+                confirm_survivors: false,
             },
         );
         let report = runner
@@ -1526,6 +1612,7 @@ mod tests {
                     files: Vec::new(),
                     filter: None,
                     target: None,
+                    include_lib: false,
                 },
                 None,
             )
@@ -1581,6 +1668,7 @@ mod tests {
             files: changed,
             filter: None,
             target: None,
+            include_lib: false,
         };
         assert_eq!(project.scope_paths(&scope), vec!["src/app.test.js"]);
         assert_eq!(

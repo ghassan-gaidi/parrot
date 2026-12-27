@@ -40,13 +40,16 @@ returns.
 ## Execution model
 
 1. **Baseline.** The selected test scope runs once in an isolated copy. If it
-   fails, mutation is skipped and the command exits `3`.
+   fails or runs zero tests, mutation is skipped and the command exits `3`.
 2. **Per-mutant run.** Each mutant is applied inside a worker copy, the tests run,
    and the original bytes are restored before the next mutant. For Rust, a
    scoped `cargo test --no-run` compile step runs first with its own 180 s budget,
    so the per-mutant timeout only bounds test execution, not recompilation.
 3. **Classification.** A failing test run kills the mutant; a passing run means it
-   survived. A mutant that does not compile is killed with the failing test name
+   survived. To rule out a flaky pass, a survivor is applied and run once more,
+   and is reported only if the second run also passes. Disable that with
+   `--no-confirm-survivors` or `confirm_survivors = false` in `.parrot.toml`.
+   A mutant that does not compile is killed with the failing test name
    `compile error`. Timeouts and setup failures are reported separately.
 
 Timeouts are `max(1s, baseline duration × --timeout-multiplier)` (default
@@ -58,11 +61,18 @@ Python use up to `--jobs` workers (default: available CPUs, capped at 4).
 
 ## Speed: test selection and caching
 
-**Test selection.** When no test file changed, JavaScript and Python runs scan
-unchanged test files for tests that call a changed production function and
-scope the run to those files (changed test files stay in scope too). The
-search is capped at 400 candidate test files per run. Disable with
-`--no-test-selection` or `test_selection = false` in `.parrot.toml`.
+**Test selection.** All three languages scan unchanged test files for tests
+that call a changed production function and scope the run to those files
+(changed test files stay in scope too). The search is capped at 400 candidate
+test files per run. Disable with `--no-test-selection` or
+`test_selection = false` in `.parrot.toml`.
+
+**Rust scope.** When the scope is a single Rust integration test file
+(`tests/<name>.rs`), cargo runs that target together with the library unit
+tests (`cargo test --lib --test <name>`). Changed integration tests are often
+not the only tests that cover a changed function. If the narrowed scope still
+misses tests, use `--full-suite` (or `full_suite = true`) to run every test for
+the language.
 
 **Incremental cache.** Each mutant result is stored in `.parrot/cache.json`
 (add `.parrot/` to `.gitignore`) under a key built from the language, file,
@@ -86,11 +96,18 @@ delete at any time.
 Text reports show these statuses in uppercase. JSON uses lowercase values:
 `killed`, `survived`, `timed_out`, `skipped`, and `baseline_failed`.
 
-Text and Markdown reports show the surviving mutant's diff, a one-line hint
-for its operator (for example "no test checks values at and around this
+Text and Markdown reports show the surviving mutant's diff, a group, a one-line
+hint for its operator (for example "no test checks values at and around this
 boundary"), and the passing test names, which are the fastest clue about which
 test should have caught it. JSON results include `"cached": true` for entries
 reused from the cache, and `summary.cached` counts them.
+
+Each survivor has a group (`survivor_group` in JSON):
+
+| Group | Meaning |
+|---|---|
+| `no_coverage` | No test in the repository calls the changed function. Start here. |
+| `needs_test` | Tests call the function, but none of them pins the mutated behavior. |
 
 ## Dry run
 
@@ -129,4 +146,6 @@ parrot diff main..HEAD --jobs 8
 
 Survivors are not automatically defects: a survivor may be an equivalent mutant,
 an intentionally unconstrained edge case, or a real missing test. Start with the
-reported line and the passing tests, add a focused assertion, and rerun.
+reported line and the passing tests, add a focused assertion, and rerun. Use
+`--full-suite` when you suspect the narrowed test scope missed a test that
+covers the changed function.

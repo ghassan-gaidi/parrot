@@ -66,6 +66,9 @@ cargo install --locked parrot-audit
 # Prebuilt binary
 cargo binstall parrot-audit
 
+# Install script (Linux x86_64, macOS Intel and Apple Silicon)
+curl -fsSL https://raw.githubusercontent.com/ghassan-gaidi/parrot/main/scripts/install.sh | sh
+
 # From source (Rust 1.90 or newer)
 git clone https://github.com/ghassan-gaidi/parrot.git
 cd parrot && cargo install --path .
@@ -90,7 +93,13 @@ parrot diff main..HEAD --fail-on-survivors
 Parrot writes a grouped, colored report to the terminal by default (plain
 when piped). Add `--tui` to browse findings, survivors, and mutants in a
 full-screen view with a `?` help overlay. Use `--format json`,
-`--format sarif`, `--format markdown`, or `--format github` for CI.
+`--format sarif`, `--format markdown`, `--format github`, or `--format html`
+for CI and reports. Agents can call Parrot through `parrot mcp` (a small
+stdio MCP server).
+
+Survivors are re-checked with one repeat run, so a flaky pass is not reported
+as a gap. Each survivor is grouped as `no test calls this function` or
+`tests call this function, but none pin this behavior`.
 
 ## Works with your stack
 
@@ -117,7 +126,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ghassan-gaidi/parrot@v1.1.0
+      - uses: ghassan-gaidi/parrot@v1
         with:
           range: origin/${{ github.base_ref }}...HEAD
           args: --static-only --report-only
@@ -171,12 +180,14 @@ line above it. To accept old findings in bulk, run
 | `parrot diff [RANGE]` | Audit a branch, commit, or range. |
 | `parrot check [RANGE]` | Alias for `diff`; add `--static-only` for static checks only. |
 | `parrot install-agent` | Write agent skill files and a Stop hook. |
+| `parrot mcp` | Run a small stdio MCP server so coding agents can call Parrot. |
 | `--tui` | Browse findings, survivors, and mutants in an interactive terminal view. |
+| `--full-suite` | Run every test for each language instead of the narrowed scope. |
 | `--dry-run` | Print the mutant plan and run nothing. |
 | `--max-mutants N` | Cap mutation work. Default: `25`; `0` disables it. |
 | `--fail-on <policy>` | Exit `1` on `none`, `errors`, `findings` (default), or `survivors`. |
 | `--baseline <file>` | Accept findings and survivors recorded in a baseline file. |
-| `--format <format>` | Output `text`, `json`, `sarif`, `github`, or `markdown`. |
+| `--format <format>` | Output `text`, `json`, `sarif`, `github`, `markdown`, or `html`. |
 
 Full reference: [docs/CLI.md](docs/CLI.md).
 

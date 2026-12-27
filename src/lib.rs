@@ -7,6 +7,7 @@ pub mod baseline;
 pub mod cache;
 pub mod config;
 pub mod git;
+pub mod mcp;
 pub mod mutator;
 pub mod report;
 pub mod rules;
@@ -22,7 +23,7 @@ use git::{DiffMode, FileDiff, Repo};
 use mutator::Mutant;
 use report::{FailOn, Report, Summary};
 use rules::{Finding, ProductionRef, Severity};
-use runner::{MutantStatus, Project, RunOutcome, Runner, RunnerOptions, Scope};
+use runner::{MutantStatus, Project, RunOutcome, Runner, RunnerOptions, Scope, SurvivorGroup};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -43,6 +44,10 @@ pub struct Options {
     pub config: Option<PathBuf>,
     pub no_cache: bool,
     pub no_test_selection: bool,
+    /// Run every test for a language instead of the narrowed scope.
+    pub full_suite: bool,
+    /// Repeat a survived mutant once before reporting it (default true).
+    pub confirm_survivors: bool,
 }
 
 struct FileAnalysis {
@@ -65,6 +70,8 @@ pub fn run(options: Options) -> Result<Report> {
     let jobs_option = options.jobs.or(config.jobs);
     let use_cache = !options.no_cache && config.cache.unwrap_or(true) && !options.dry_run;
     let use_test_selection = !options.no_test_selection && config.test_selection.unwrap_or(true);
+    let full_suite = options.full_suite || config.full_suite.unwrap_or(false);
+    let confirm_survivors = options.confirm_survivors && config.confirm_survivors.unwrap_or(true);
     let fail_on = if options.fail_on_survivors {
         FailOn::Survivors
     } else {
@@ -402,10 +409,16 @@ pub fn run(options: Options) -> Result<Report> {
                 })
                 .cloned()
                 .collect();
+            // `--full-suite` (or `full_suite = true`) runs every test for this
+            // language and ignores the changed-file scope.
+            if full_suite {
+                scope_files.clear();
+            }
             // Test selection: tests that call a changed function join the
             // scope even when no test file was touched. Changed test files
-            // stay in scope too (union).
-            if use_test_selection && language != Language::Rust {
+            // stay in scope too (union). This applies to Rust as well as JS
+            // and Python, where it removes most scope-caused false survivors.
+            if use_test_selection && !full_suite {
                 let changed_names: std::collections::BTreeSet<String> =
                     group.iter().map(|m| m.function.clone()).collect();
                 let names: Vec<String> = changed_names.into_iter().collect();
@@ -421,15 +434,17 @@ pub fn run(options: Options) -> Result<Report> {
                 }
                 scope_files.sort();
             }
-            let (filter, target) = if language == Language::Rust {
-                rust_scope(&scope_files)
-            } else {
-                (None, None)
-            };
+            let (filter, target, include_lib) =
+                if language == Language::Rust && !scope_files.is_empty() {
+                    rust_scope(&scope_files)
+                } else {
+                    (None, None, false)
+                };
             let scope = Scope {
                 files: scope_files,
                 filter,
                 target: target.clone(),
+                include_lib,
             };
             let scope_key = scope_fingerprint(&repo, new_rev.as_deref(), &scope);
             let group_sources: HashMap<PathBuf, String> = sources
@@ -451,6 +466,7 @@ pub fn run(options: Options) -> Result<Report> {
                     timeout_multiplier,
                     jobs,
                     quiet: options.quiet,
+                    confirm_survivors,
                 },
             );
             match runner.run(
@@ -477,6 +493,8 @@ pub fn run(options: Options) -> Result<Report> {
             }
         }
     }
+
+    classify_survivors(&repo, new_rev.as_deref(), &mut mutation);
 
     if let Some(c) = &cache {
         if let Err(e) = c.save(&repo.root) {
@@ -687,6 +705,90 @@ fn select_tests_by_call(
     selected
 }
 
+/// Label each survived mutant so review can start with the easy cases:
+/// `no_coverage` when no test calls the changed function, `needs_test` when
+/// tests call it but none pin the mutated behavior.
+fn classify_survivors(repo: &Repo, rev: Option<&str>, runs: &mut [RunOutcome]) {
+    for run in runs.iter_mut() {
+        let any_survived = run
+            .results
+            .iter()
+            .any(|r| r.status == MutantStatus::Survived);
+        if !any_survived {
+            continue;
+        }
+        let all_tests =
+            run.scope.is_empty() || (run.scope.len() == 1 && run.scope[0] == "<all tests>");
+        let mut tests: Vec<TestFn> = Vec::new();
+        if !all_tests {
+            for path in &run.scope {
+                tests.extend(parse_tests(repo, rev, Path::new(path)));
+            }
+        }
+        // When the scoped tests do not call the function (or the scope is the
+        // full suite), scan the repository's test files once. Rust unit tests
+        // live inside `src/` files, so include those too.
+        let mut scanned = false;
+        for result in &mut run.results {
+            if result.status != MutantStatus::Survived {
+                continue;
+            }
+            let mut called = tests.iter().any(|t| t.calls_named(&result.mutant.function));
+            if !called && !scanned {
+                scanned = true;
+                for path in repo_test_files(repo, rev) {
+                    tests.extend(parse_tests(repo, rev, &path));
+                }
+                called = tests.iter().any(|t| t.calls_named(&result.mutant.function));
+            }
+            result.survivor_group = Some(if called {
+                SurvivorGroup::NeedsTest
+            } else {
+                SurvivorGroup::NoCoverage
+            });
+        }
+    }
+}
+
+fn parse_tests(repo: &Repo, rev: Option<&str>, path: &Path) -> Vec<TestFn> {
+    let Some(language) = Language::from_path(path) else {
+        return Vec::new();
+    };
+    let source = match rev {
+        Some(rev) => repo.read_at(rev, path),
+        None => repo.read_worktree(path),
+    };
+    let Some(source) = source else {
+        return Vec::new();
+    };
+    ParsedFile::parse(&source, language)
+        .map(|p| p.extract_tests())
+        .unwrap_or_default()
+}
+
+fn repo_test_files(repo: &Repo, rev: Option<&str>) -> Vec<PathBuf> {
+    let files = match rev {
+        Some(rev) => repo.list_files_at(rev),
+        None => repo.list_files(),
+    };
+    let mut out = Vec::new();
+    for path in files {
+        let Some(language) = Language::from_path(&path) else {
+            continue;
+        };
+        let rust_src =
+            language == Language::Rust && path.components().any(|c| c.as_os_str() == "src");
+        if !git::is_test_path(&path) && !rust_src {
+            continue;
+        }
+        out.push(path);
+        if out.len() >= 300 {
+            break;
+        }
+    }
+    out
+}
+
 /// Base revision of the diff for PAR009 comparisons.
 fn base_revision(mode: &DiffMode) -> Option<String> {
     match mode {
@@ -726,7 +828,7 @@ fn default_jobs() -> usize {
 /// Rust scoping: prefer a cargo integration-test target over a name filter.
 /// `cargo test <filter>` matches test function paths, not file stems, so
 /// `tests/foo.rs` would otherwise select zero tests.
-fn rust_scope(test_files: &[PathBuf]) -> (Option<String>, Option<String>) {
+fn rust_scope(test_files: &[PathBuf]) -> (Option<String>, Option<String>, bool) {
     // Only real test sources scope a cargo run: files under `src/` (unit-test
     // modules) and files directly in a `tests/` directory (integration-test
     // targets). Nested fixtures such as `tests/ui/foo.rs` (trybuild) are not
@@ -763,12 +865,15 @@ fn rust_scope(test_files: &[PathBuf]) -> (Option<String>, Option<String>) {
         if in_tests_dir && !under_src {
             if let Some(stem) = path.file_stem().map(|s| s.to_string_lossy().to_string()) {
                 if !matches!(stem.as_str(), "mod" | "lib" | "main") {
-                    return (None, Some(stem));
+                    // Also run the library unit tests: changed integration
+                    // tests are often not the only tests covering a changed
+                    // function (this caused most real-PR false survivors).
+                    return (None, Some(stem), true);
                 }
             }
         }
     }
-    (rust_filter(&eligible), None)
+    (rust_filter(&eligible), None, false)
 }
 
 fn rust_filter(test_files: &[&PathBuf]) -> Option<String> {
@@ -860,29 +965,34 @@ mod tests {
 
     #[test]
     fn rust_integration_tests_scope_by_target() {
-        let (filter, target) = rust_scope(&[PathBuf::from("tests/seeded_partial.rs")]);
+        let (filter, target, lib) = rust_scope(&[PathBuf::from("tests/seeded_partial.rs")]);
         assert_eq!(filter, None);
         assert_eq!(target.as_deref(), Some("seeded_partial"));
+        assert!(lib, "an integration target also runs library unit tests");
 
-        let (filter, target) = rust_scope(&[PathBuf::from("src/calc.rs")]);
+        let (filter, target, lib) = rust_scope(&[PathBuf::from("src/calc.rs")]);
         assert_eq!(target, None);
         assert_eq!(filter.as_deref(), Some("calc"));
+        assert!(!lib);
 
         // A unit-test module inside src/tests is not an integration target.
-        let (filter, target) = rust_scope(&[PathBuf::from("src/tests/iter_equal_names.rs")]);
+        let (filter, target, lib) = rust_scope(&[PathBuf::from("src/tests/iter_equal_names.rs")]);
         assert_eq!(target, None);
         assert_eq!(filter.as_deref(), Some("iter_equal_names"));
+        assert!(!lib);
 
         // Integration tests of a workspace package still scope by target.
-        let (filter, target) = rust_scope(&[PathBuf::from("crates/app/tests/it.rs")]);
+        let (filter, target, lib) = rust_scope(&[PathBuf::from("crates/app/tests/it.rs")]);
         assert_eq!(filter, None);
         assert_eq!(target.as_deref(), Some("it"));
+        assert!(lib);
 
         // Nested fixtures such as trybuild UI tests are not test targets;
         // no filter means the full suite runs instead of matching zero tests.
-        let (filter, target) = rust_scope(&[PathBuf::from("tests/ui/field-access-fmt.rs")]);
+        let (filter, target, lib) = rust_scope(&[PathBuf::from("tests/ui/field-access-fmt.rs")]);
         assert_eq!(filter, None);
         assert_eq!(target, None);
+        assert!(!lib);
     }
 
     #[test]

@@ -28,12 +28,13 @@ pub enum Format {
     Sarif,
     Github,
     Markdown,
+    Html,
 }
 
 impl Format {
     /// Formats that write a document to stdout and keep progress on stderr.
     pub fn is_machine(self) -> bool {
-        matches!(self, Format::Json | Format::Sarif)
+        matches!(self, Format::Json | Format::Sarif | Format::Html)
     }
 }
 
@@ -116,6 +117,7 @@ pub fn print(report: &Report, format: Format) {
         Format::Sarif => print_sarif(report),
         Format::Github => print_github(report),
         Format::Markdown => print_markdown(report),
+        Format::Html => print_html(report),
         Format::Text => print_text(report),
     }
 }
@@ -425,6 +427,9 @@ fn print_markdown(report: &Report) {
                 m.function,
                 m.description
             );
+            if let Some(group) = result.survivor_group {
+                println!("  - group: {}", group.label());
+            }
             println!(
                 "  - hint: {}",
                 survivor_hint(m.operator, &result.passing_tests)
@@ -467,6 +472,258 @@ fn print_markdown(report: &Report) {
     {
         println!("No findings.");
     }
+}
+
+fn html_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+const HTML_CSS: &str = "\
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f6f8fa; color: #1f2328; font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 32px 20px 56px; }
+h1 { font-size: 28px; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 36px 0 12px; padding-bottom: 6px; border-bottom: 1px solid #d0d7de; }
+h3 { font-size: 15px; margin: 22px 0 8px; color: #57606a; }
+code { font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+p.meta, p.empty, p.hint, p.group, p.tests, p.test, footer { color: #57606a; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin: 18px 0; }
+.summary div { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; }
+.summary strong { font-size: 22px; }
+.summary span { font-size: 12px; color: #57606a; text-transform: uppercase; letter-spacing: 0.04em; }
+.summary .ok strong { color: #1a7f37; }
+.summary .warn strong { color: #9a6700; }
+.banner { background: #fff8c5; border: 1px solid #d4a72c; border-radius: 8px; padding: 10px 14px; }
+.card { background: #fff; border: 1px solid #d0d7de; border-left: 4px solid #cf222e; border-radius: 8px; padding: 12px 16px; margin: 10px 0; }
+.card.warning, .card.survived { border-left-color: #bf8700; }
+.card header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.badge { display: inline-block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; padding: 1px 7px; border-radius: 999px; background: #ffebe9; color: #cf222e; }
+.badge.warning { background: #fff8c5; color: #9a6700; }
+.loc { color: #57606a; font-size: 13px; }
+.card p { margin: 6px 0; }
+pre { background: #0d1117; color: #e6edf3; border-radius: 6px; padding: 10px 12px; overflow-x: auto; margin: 8px 0; }
+pre span { display: block; white-space: pre; }
+pre .add { color: #7ee787; }
+pre .del { color: #ffa198; }
+pre .ctx { color: #c9d1d9; }
+table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; font-size: 13px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #d8dee4; vertical-align: top; }
+th { background: #f6f8fa; font-size: 12px; color: #57606a; }
+tr:last-child td { border-bottom: 0; }
+td.survived { color: #9a6700; font-weight: 600; }
+td.killed { color: #1a7f37; }
+footer { margin-top: 36px; font-size: 12px; }
+@media print { body { background: #fff; } .card, .summary div, table { break-inside: avoid; } }
+";
+
+fn print_html(report: &Report) {
+    print!("{}", render_html(report));
+}
+
+/// Render a single-file, self-contained HTML report. It has no scripts and
+/// makes no network requests, so it opens offline and prints cleanly.
+pub fn render_html(report: &Report) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    let _ = write!(
+        out,
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Parrot test audit</title>\n<style>\n{HTML_CSS}</style>\n</head>\n<body>\n<main>\n"
+    );
+    let _ = writeln!(out, "<h1>Parrot test audit</h1>");
+    let _ = writeln!(
+        out,
+        "<p class=\"meta\"><code>{}</code> · {} file(s) scanned in {} ms · parrot {}</p>",
+        html_escape(&report.mode),
+        report.files_scanned,
+        report.duration_ms,
+        html_escape(&report.version)
+    );
+    let s = &report.summary;
+    let _ = writeln!(out, "<section class=\"summary\">");
+    let _ = writeln!(
+        out,
+        "<div><strong>{}</strong><span>findings</span></div>",
+        s.findings
+    );
+    let _ = writeln!(
+        out,
+        "<div><strong>{}</strong><span>mutants</span></div>",
+        s.mutants
+    );
+    let _ = writeln!(
+        out,
+        "<div class=\"ok\"><strong>{}</strong><span>killed</span></div>",
+        s.killed
+    );
+    let _ = writeln!(
+        out,
+        "<div class=\"warn\"><strong>{}</strong><span>survived</span></div>",
+        s.survived
+    );
+    let _ = writeln!(
+        out,
+        "<div><strong>{}</strong><span>timed out</span></div>",
+        s.timed_out
+    );
+    let _ = writeln!(
+        out,
+        "<div><strong>{}</strong><span>skipped</span></div>",
+        s.skipped
+    );
+    let _ = writeln!(out, "</section>");
+    if s.baseline_failed {
+        let _ = writeln!(
+            out,
+            "<p class=\"banner\">Baseline test run failed — mutation was skipped.</p>"
+        );
+    }
+
+    let _ = writeln!(
+        out,
+        "<h2>Static findings ({})</h2>",
+        report.static_findings.len()
+    );
+    if report.static_findings.is_empty() {
+        let _ = writeln!(out, "<p class=\"empty\">No static findings.</p>");
+    } else {
+        let mut by_file: BTreeMap<&str, Vec<&Finding>> = BTreeMap::new();
+        for f in &report.static_findings {
+            by_file.entry(f.file.as_str()).or_default().push(f);
+        }
+        for (file, findings) in by_file {
+            let _ = writeln!(out, "<h3><code>{}</code></h3>", html_escape(file));
+            for f in findings {
+                let sev = f.severity.as_str();
+                let _ = writeln!(out, "<article class=\"card {sev}\">");
+                let _ = writeln!(
+                    out,
+                    "<header><span class=\"badge {sev}\">{}</span> <strong>{}</strong> <span class=\"loc\">line {}</span></header>",
+                    html_escape(sev),
+                    html_escape(&f.rule),
+                    f.line
+                );
+                if !f.test.is_empty() {
+                    let _ = writeln!(out, "<p class=\"test\">test: {}</p>", html_escape(&f.test));
+                }
+                let _ = writeln!(out, "<p>{}</p>", html_escape(&f.message));
+                if !f.suggestion.is_empty() {
+                    let _ = writeln!(
+                        out,
+                        "<p class=\"hint\">hint: {}</p>",
+                        html_escape(&f.suggestion)
+                    );
+                }
+                if let Some(snippet) = &f.snippet {
+                    let _ = writeln!(out, "<pre>{}</pre>", html_escape(snippet));
+                }
+                let _ = writeln!(out, "</article>");
+            }
+        }
+    }
+
+    let survivors: Vec<_> = report
+        .mutation
+        .iter()
+        .flat_map(|run| run.results.iter())
+        .filter(|r| r.status == MutantStatus::Survived)
+        .collect();
+    let _ = writeln!(out, "<h2>Surviving mutants ({})</h2>", survivors.len());
+    if survivors.is_empty() {
+        let _ = writeln!(out, "<p class=\"empty\">No surviving mutants.</p>");
+    } else {
+        for result in &survivors {
+            let m = &result.mutant;
+            let _ = writeln!(out, "<article class=\"card survived\">");
+            let _ = writeln!(
+                out,
+                "<header><span class=\"badge warning\">SURVIVED</span> <code>{}</code> <strong>{}:{} in {}()</strong></header>",
+                html_escape(m.operator.as_str()),
+                html_escape(&m.file),
+                m.line,
+                html_escape(&m.function)
+            );
+            let _ = writeln!(out, "<p>{}</p>", html_escape(&m.description));
+            if let Some(group) = result.survivor_group {
+                let _ = writeln!(
+                    out,
+                    "<p class=\"group\">group: {}</p>",
+                    html_escape(group.label())
+                );
+            }
+            let _ = writeln!(
+                out,
+                "<p class=\"hint\">hint: {}</p>",
+                html_escape(&survivor_hint(m.operator, &result.passing_tests))
+            );
+            let _ = writeln!(out, "<pre class=\"diff\">");
+            for line in m.diff().lines() {
+                let class = if line.starts_with('-') {
+                    "del"
+                } else if line.starts_with('+') {
+                    "add"
+                } else {
+                    "ctx"
+                };
+                let _ = writeln!(out, "<span class=\"{class}\">{}</span>", html_escape(line));
+            }
+            let _ = writeln!(out, "</pre>");
+            if !result.passing_tests.is_empty() {
+                let shown = result.passing_tests.len().min(10);
+                let mut tests: Vec<String> = result.passing_tests[..shown]
+                    .iter()
+                    .map(|t| format!("<code>{}</code>", html_escape(t)))
+                    .collect();
+                if result.passing_tests.len() > shown {
+                    tests.push(format!("and {} more", result.passing_tests.len() - shown));
+                }
+                let _ = writeln!(out, "<p class=\"tests\">tests: {}</p>", tests.join(", "));
+            }
+            let _ = writeln!(out, "</article>");
+        }
+    }
+
+    let all: Vec<_> = report
+        .mutation
+        .iter()
+        .flat_map(|run| run.results.iter())
+        .collect();
+    if !all.is_empty() {
+        let _ = writeln!(out, "<h2>All mutants ({})</h2>", all.len());
+        let _ = writeln!(
+            out,
+            "<table><thead><tr><th>ID</th><th>Status</th><th>Operator</th><th>Location</th><th>Description</th></tr></thead><tbody>"
+        );
+        for r in all {
+            let m = &r.mutant;
+            let status = r.status.as_str();
+            let _ = writeln!(
+                out,
+                "<tr><td>{}</td><td class=\"{}\">{}</td><td><code>{}</code></td><td><code>{}:{}</code> in <code>{}</code></td><td>{}</td></tr>",
+                html_escape(&m.id),
+                status.to_ascii_lowercase(),
+                html_escape(status),
+                html_escape(m.operator.as_str()),
+                html_escape(&m.file),
+                m.line,
+                html_escape(&m.function),
+                html_escape(&m.description)
+            );
+        }
+        let _ = writeln!(out, "</tbody></table>");
+    }
+    let _ = writeln!(
+        out,
+        "<footer>Generated by parrot {}. Local-first: no network access, no source upload.</footer>",
+        html_escape(&report.version)
+    );
+    out.push_str("</main>\n</body>\n</html>\n");
+    out
 }
 
 /// One-line explanation of why a mutant probably survived, based on its
@@ -824,6 +1081,9 @@ pub fn render_text(report: &Report, color: bool) -> String {
                     m.function
                 );
                 let _ = writeln!(out, "    {}", m.description);
+                if let Some(group) = result.survivor_group {
+                    let _ = writeln!(out, "    {}  {}", p.dim("group"), group.label());
+                }
                 let _ = writeln!(
                     out,
                     "    {}  {}",
@@ -918,7 +1178,7 @@ fn print_text(report: &Report) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runner::{BaselineReport, MutantResult, RunnerKind};
+    use crate::runner::{BaselineReport, MutantResult, RunnerKind, SurvivorGroup};
     use std::path::PathBuf;
 
     fn demo_report() -> Report {
@@ -965,6 +1225,7 @@ mod tests {
             failing_tests: vec!["tests/pricing.test.ts > free at zero".into()],
             output_tail: String::new(),
             cached: false,
+            survivor_group: None,
             seq: 0,
         };
         let survived = MutantResult {
@@ -988,6 +1249,7 @@ mod tests {
             failing_tests: vec![],
             output_tail: String::new(),
             cached: false,
+            survivor_group: Some(SurvivorGroup::NeedsTest),
             seq: 1,
         };
         Report {
@@ -1102,6 +1364,28 @@ mod tests {
             out.contains("no changed production operators to mutate"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn html_report_is_self_contained_and_escaped() {
+        let out = render_html(&demo_report());
+        assert!(out.starts_with("<!doctype html>"), "{out}");
+        assert!(out.contains("<h1>Parrot test audit</h1>"), "{out}");
+        assert!(out.contains("Static findings (2)"), "{out}");
+        assert!(out.contains("Surviving mutants (1)"), "{out}");
+        assert!(out.contains("SURVIVED"), "{out}");
+        assert!(out.contains("tests call this function"), "{out}");
+        assert!(out.contains("group: tests call this function"), "{out}");
+        assert!(!out.contains("<script"), "{out}");
+        // Markup inside findings must be escaped, not injected.
+        let mut report = demo_report();
+        report.static_findings[0].message = "<b>bold</b> & risky".into();
+        let escaped = render_html(&report);
+        assert!(
+            escaped.contains("&lt;b&gt;bold&lt;/b&gt; &amp; risky"),
+            "{escaped}"
+        );
+        assert!(!escaped.contains("<b>bold</b>"));
     }
 
     #[test]

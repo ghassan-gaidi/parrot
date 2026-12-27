@@ -254,6 +254,8 @@ fn bench_end_to_end(samples: &[Sample]) {
         config: None,
         no_cache: true,
         no_test_selection: false,
+        full_suite: false,
+        confirm_survivors: false,
     };
     let mut times = Vec::new();
     let mut report: Option<Report> = None;
@@ -352,6 +354,8 @@ fn bench_mutation() {
         config: None,
         no_cache: true,
         no_test_selection: false,
+        full_suite: false,
+        confirm_survivors: false,
     };
     let started = Instant::now();
     let result = parrot::run(options);

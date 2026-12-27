@@ -27,7 +27,7 @@ diff-scoped mutation run. Both stages share one parsed view of the changed code.
 changed files + added line numbers
    │
    ▼
-tree-sitter parse ──► language-neutral IR ──► PAR001–PAR005
+tree-sitter parse ──► language-neutral IR ──► PAR001–PAR011
    │                         │
    │                         └────────────► mutant plan
    │
@@ -35,7 +35,7 @@ tree-sitter parse ──► language-neutral IR ──► PAR001–PAR005
 test scope + project runner
    │
    ▼
-isolated baseline ──► mutants ──► restore ──► report (text/JSON)
+isolated baseline ──► mutants ──► confirm survivors ──► restore ──► report
 </code></pre>
 <ol>
 <li>Discover the repository and collect a zero-context diff (<code>git diff -U0</code>) plus
@@ -86,7 +86,7 @@ isolated baseline ──► mutants ──► restore ──► report (text/JSO
 </tr>
 <tr>
 <td><code>src/rules.rs</code></td>
-<td>PAR001–PAR005 and finding construction.</td>
+<td>PAR001–PAR011 and finding construction.</td>
 </tr>
 <tr>
 <td><code>src/mutator.rs</code></td>
@@ -98,7 +98,31 @@ isolated baseline ──► mutants ──► restore ──► report (text/JSO
 </tr>
 <tr>
 <td><code>src/report.rs</code></td>
-<td>Deterministic text/JSON output and exit policy.</td>
+<td>Deterministic text, JSON, SARIF, GitHub, Markdown, and HTML output, plus the exit policy.</td>
+</tr>
+<tr>
+<td><code>src/config.rs</code></td>
+<td>Optional <code>.parrot.toml</code> parsing and glob matching.</td>
+</tr>
+<tr>
+<td><code>src/cache.rs</code></td>
+<td>Incremental mutation cache (<code>.parrot/cache.json</code>).</td>
+</tr>
+<tr>
+<td><code>src/baseline.rs</code></td>
+<td>Accepted findings and survivors for legacy repositories.</td>
+</tr>
+<tr>
+<td><code>src/agent.rs</code></td>
+<td><code>parrot install-agent</code> skill files and Stop hook.</td>
+</tr>
+<tr>
+<td><code>src/tui.rs</code></td>
+<td>Interactive terminal view (<code>--tui</code>) built on ratatui.</td>
+</tr>
+<tr>
+<td><code>src/mcp.rs</code></td>
+<td>Small stdio MCP server (<code>parrot mcp</code>) for coding agents.</td>
 </tr>
 </tbody>
 </table></div>
@@ -127,6 +151,9 @@ the user's checkout directly and includes untracked files.</p>
 <li>A SIGINT/SIGTERM handler kills running test process groups, restores files, and
   removes temp copies before exiting <code>130</code>.</li>
 <li>Test commands run in their own process group and are killed on timeout.</li>
+<li>A survived mutant is applied and run once more before it is reported, so a
+  single flaky pass is not reported as a gap. Disable with
+  <code>--no-confirm-survivors</code>.</li>
 <li>If copy creation fails, an in-place fallback uses the same restore registry.</li>
 </ul>
 <h2 id="determinism">Determinism</h2>

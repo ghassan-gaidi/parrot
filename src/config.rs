@@ -36,8 +36,12 @@ pub struct Config {
     pub fail_on: Option<FailOn>,
     /// Incremental mutation cache in `.parrot/cache.json` (default true).
     pub cache: Option<bool>,
-    /// Call-based test selection for JS/Python (default true).
+    /// Call-based test selection for all languages (default true).
     pub test_selection: Option<bool>,
+    /// Run every test for a language instead of the narrowed scope (default false).
+    pub full_suite: Option<bool>,
+    /// Repeat a survived mutant once to rule out a flaky pass (default true).
+    pub confirm_survivors: Option<bool>,
 }
 
 impl Config {

@@ -15,6 +15,7 @@ the same options.
 | `parrot diff [RANGE]` | Audit a branch, commit, or range. |
 | `parrot check [RANGE]` | Same as `diff`, with an explicit static-only switch. |
 | `parrot install-agent [--tool claude|codex|cursor|all]` | Write agent skill files and a Claude Code Stop hook. See [AGENTS.md](AGENTS.md). |
+| `parrot mcp` | Run a small stdio MCP server for coding agents. See [MCP server](#mcp-server). |
 | `parrot help [COMMAND]` | Show help. |
 
 ## Options
@@ -34,6 +35,8 @@ the same options.
 | `--dry-run` | off | Print the capped mutant plan and run nothing. |
 | `--quiet` | off | Suppress progress on stderr. JSON and SARIF always imply quiet. |
 | `--tui` | off | Browse the results in an interactive terminal view after the run. Text format only. Falls back to plain text when stdout is not a terminal. See [Interactive view](#interactive-view-tui). |
+| `--full-suite` | off | Run every test for each language instead of the narrowed scope. Use when the narrowed scope may miss tests that cover the changed code. |
+| `--no-confirm-survivors` | off | Report a survivor after one passing run. By default each survivor is run once more to rule out a flaky pass. |
 | `--report-only` | off | Always exit `0` when the run completes, even with findings or survivors. Errors still exit `2`. |
 | `--no-cache` | off | Ignore and do not write the incremental mutation cache. |
 | `--no-test-selection` | off | Do not narrow the scope to tests that call changed functions. |
@@ -122,8 +125,12 @@ jobs = 4
 
 # Incremental mutation cache in .parrot/cache.json (add .parrot/ to .gitignore)
 cache = true
-# Select JS/Python tests that call changed functions when no test changed
+# Select tests that call changed functions (all languages)
 test_selection = true
+# Run every test for each language instead of the narrowed scope
+full_suite = false
+# Re-run a survived mutant once to rule out a flaky pass
+confirm_survivors = true
 
 # Skip changed files and tests by glob. `*` stays in one path segment,
 # `**` crosses segments.
@@ -177,7 +184,7 @@ The shape below is abridged; comments are for readability only.
 
 ```jsonc
 {
-  "version": "0.1.0",
+  "version": "1.1.0",
   "mode": "main..HEAD",
   "repo": "/work/api",
   "duration_ms": 892,
@@ -221,6 +228,7 @@ The shape below is abridged; comments are for readability only.
           },
           "status": "survived",
           "cached": false,
+          "survivor_group": "needs_test",
           "duration_ms": 152,
           "passing_tests": ["tests/pricing.test.ts > keeps the discount bounded"],
           "failing_tests": [],
@@ -251,7 +259,9 @@ The shape below is abridged; comments are for readability only.
 
 `status` is one of `killed`, `survived`, `timed_out`, `skipped`, or
 `baseline_failed` in JSON; text output prints the uppercase form. `runner` is
-one of `cargo`, `vitest`, `jest`, `pytest`, or `unknown`.
+one of `cargo`, `vitest`, `jest`, `pytest`, or `unknown`. A survived mutant
+also has `survivor_group`: `no_coverage` (no test calls the changed function)
+or `needs_test` (tests call it, but none pin the mutated behavior).
 
 In a dry run, `planned_mutants` contains the plan and `mutation` is empty.
 
@@ -264,6 +274,7 @@ In a dry run, `planned_mutants` contains the plan and `mutation` is empty.
 | `sarif` | GitHub code scanning, SARIF viewers. | SARIF 2.1.0. Rules `PAR001`-`PAR011` plus `PAR-MUT` for surviving mutants. Stable `partialFingerprints.parrotFingerprint` for alert dedupe. |
 | `github` | Inline annotations on a GitHub Actions step. | Workflow commands: `::error file=...,line=...,title=...::message` and `::warning`, plus a final `::notice` summary. |
 | `markdown` | Pull request comments and job summaries. | Summary, findings table, and surviving mutants with diffs. |
+| `html` | Sharing or archiving a full report. | One self-contained HTML file with inline CSS, no scripts and no network requests. Opens offline. |
 
 All formats are written to stdout. Findings or survivors still set the exit
 code unless `--report-only` is passed.
@@ -293,6 +304,32 @@ off, so you can still select text as usual.
 prints the plain text report instead. The exit code is the same as a normal
 run, also after you quit.
 
+## MCP server
+
+`parrot mcp` starts a small Model Context Protocol server on stdio. Coding
+agents can call it directly instead of running shell commands. It writes only
+JSON-RPC messages to stdout; progress stays on stderr.
+
+The server exposes one tool:
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `audit_diff` | `range` (optional git range), `static_only` (default `true`), `max_mutants`, `dry_run` | The full JSON report as text content. |
+
+Example client configuration for an MCP-aware agent:
+
+```json
+{
+  "mcpServers": {
+    "parrot": { "command": "parrot", "args": ["mcp"] }
+  }
+}
+```
+
+With no `range`, the tool audits the working tree against `HEAD` from the
+server's working directory. Set `static_only` to `false` to include
+mutation testing.
+
 ## CI integration
 
 ### GitHub Actions composite action
@@ -310,7 +347,7 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: ghassan-gaidi/parrot@v0.2.0
+  - uses: ghassan-gaidi/parrot@v1
     with:
       range: origin/${{ github.base_ref }}...HEAD
       args: --static-only
@@ -318,6 +355,9 @@ steps:
       # fail-on-findings: "false"  # report only, never fail the step
       # comment: "true"           # post/update a PR comment (needs pull-requests: write)
 ```
+
+`@v1` is a floating tag that follows the latest 1.x release. Pin an exact
+release tag such as `@v1.1.0` if you want no automatic updates.
 
 ### Manual workflow
 

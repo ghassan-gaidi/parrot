@@ -48,6 +48,10 @@ the same options.</p>
 <td>Write agent skill files and a Claude Code Stop hook. See <a href="agents.html">AGENTS.md</a>.</td>
 </tr>
 <tr>
+<td><code>parrot mcp</code></td>
+<td>Run a small stdio MCP server for coding agents. See <a href="#mcp-server">MCP server</a>.</td>
+</tr>
+<tr>
 <td><code>parrot help [COMMAND]</code></td>
 <td>Show help.</td>
 </tr>
@@ -127,6 +131,16 @@ the same options.</p>
 <td><code>--tui</code></td>
 <td>off</td>
 <td>Browse the results in an interactive terminal view after the run. Text format only. Falls back to plain text when stdout is not a terminal. See <a href="#interactive-view-tui">Interactive view</a>.</td>
+</tr>
+<tr>
+<td><code>--full-suite</code></td>
+<td>off</td>
+<td>Run every test for each language instead of the narrowed scope. Use when the narrowed scope may miss tests that cover the changed code.</td>
+</tr>
+<tr>
+<td><code>--no-confirm-survivors</code></td>
+<td>off</td>
+<td>Report a survivor after one passing run. By default each survivor is run once more to rule out a flaky pass.</td>
 </tr>
 <tr>
 <td><code>--report-only</code></td>
@@ -279,8 +293,12 @@ jobs = 4
 
 # Incremental mutation cache in .parrot/cache.json (add .parrot/ to .gitignore)
 cache = true
-# Select JS/Python tests that call changed functions when no test changed
+# Select tests that call changed functions (all languages)
 test_selection = true
+# Run every test for each language instead of the narrowed scope
+full_suite = false
+# Re-run a survived mutant once to rule out a flaky pass
+confirm_survivors = true
 
 # Skip changed files and tests by glob. `*` stays in one path segment,
 # `**` crosses segments.
@@ -320,7 +338,7 @@ are counted as suppressed in the report summary.</p>
 <p><code>--format json</code> writes exactly one report to stdout and keeps progress on stderr.
 The shape below is abridged; comments are for readability only.</p>
 <pre><code class="language-jsonc">{
-  &quot;version&quot;: &quot;0.1.0&quot;,
+  &quot;version&quot;: &quot;1.1.0&quot;,
   &quot;mode&quot;: &quot;main..HEAD&quot;,
   &quot;repo&quot;: &quot;/work/api&quot;,
   &quot;duration_ms&quot;: 892,
@@ -364,6 +382,7 @@ The shape below is abridged; comments are for readability only.</p>
           },
           &quot;status&quot;: &quot;survived&quot;,
           &quot;cached&quot;: false,
+          &quot;survivor_group&quot;: &quot;needs_test&quot;,
           &quot;duration_ms&quot;: 152,
           &quot;passing_tests&quot;: [&quot;tests/pricing.test.ts &gt; keeps the discount bounded&quot;],
           &quot;failing_tests&quot;: [],
@@ -393,7 +412,9 @@ The shape below is abridged; comments are for readability only.</p>
 </code></pre>
 <p><code>status</code> is one of <code>killed</code>, <code>survived</code>, <code>timed_out</code>, <code>skipped</code>, or
 <code>baseline_failed</code> in JSON; text output prints the uppercase form. <code>runner</code> is
-one of <code>cargo</code>, <code>vitest</code>, <code>jest</code>, <code>pytest</code>, or <code>unknown</code>.</p>
+one of <code>cargo</code>, <code>vitest</code>, <code>jest</code>, <code>pytest</code>, or <code>unknown</code>. A survived mutant
+also has <code>survivor_group</code>: <code>no_coverage</code> (no test calls the changed function)
+or <code>needs_test</code> (tests call it, but none pin the mutated behavior).</p>
 <p>In a dry run, <code>planned_mutants</code> contains the plan and <code>mutation</code> is empty.</p>
 <h2 id="report-formats">Report formats</h2>
 <div class="table-wrap"><table>
@@ -429,6 +450,11 @@ one of <code>cargo</code>, <code>vitest</code>, <code>jest</code>, <code>pytest<
 <td><code>markdown</code></td>
 <td>Pull request comments and job summaries.</td>
 <td>Summary, findings table, and surviving mutants with diffs.</td>
+</tr>
+<tr>
+<td><code>html</code></td>
+<td>Sharing or archiving a full report.</td>
+<td>One self-contained HTML file with inline CSS, no scripts and no network requests. Opens offline.</td>
 </tr>
 </tbody>
 </table></div>
@@ -486,6 +512,37 @@ off, so you can still select text as usual.</p>
 <p><code>--tui</code> needs <code>--format text</code> and an interactive terminal. In a pipe or CI it
 prints the plain text report instead. The exit code is the same as a normal
 run, also after you quit.</p>
+<h2 id="mcp-server">MCP server</h2>
+<p><code>parrot mcp</code> starts a small Model Context Protocol server on stdio. Coding
+agents can call it directly instead of running shell commands. It writes only
+JSON-RPC messages to stdout; progress stays on stderr.</p>
+<p>The server exposes one tool:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Arguments</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>audit_diff</code></td>
+<td><code>range</code> (optional git range), <code>static_only</code> (default <code>true</code>), <code>max_mutants</code>, <code>dry_run</code></td>
+<td>The full JSON report as text content.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Example client configuration for an MCP-aware agent:</p>
+<pre><code class="language-json">{
+  &quot;mcpServers&quot;: {
+    &quot;parrot&quot;: { &quot;command&quot;: &quot;parrot&quot;, &quot;args&quot;: [&quot;mcp&quot;] }
+  }
+}
+</code></pre>
+<p>With no <code>range</code>, the tool audits the working tree against <code>HEAD</code> from the
+server's working directory. Set <code>static_only</code> to <code>false</code> to include
+mutation testing.</p>
 <h2 id="ci-integration">CI integration</h2>
 <h3 id="github-actions-composite-action">GitHub Actions composite action</h3>
 <p>The repository ships an <code>action.yml</code>. It installs <code>parrot-audit</code> with
@@ -499,7 +556,7 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - uses: ghassan-gaidi/parrot@v0.2.0
+  - uses: ghassan-gaidi/parrot@v1
     with:
       range: origin/${{ github.base_ref }}...HEAD
       args: --static-only
@@ -507,6 +564,8 @@ steps:
       # fail-on-findings: &quot;false&quot;  # report only, never fail the step
       # comment: &quot;true&quot;           # post/update a PR comment (needs pull-requests: write)
 </code></pre>
+<p><code>@v1</code> is a floating tag that follows the latest 1.x release. Pin an exact
+release tag such as <code>@v1.1.0</code> if you want no automatic updates.</p>
 <h3 id="manual-workflow">Manual workflow</h3>
 <pre><code class="language-yaml"># parrot must already be installed on the runner (cargo install --locked parrot-audit)
 - name: Static audit

@@ -103,17 +103,34 @@ fn par001(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
             .iter()
             .all(|a| matches!(a.kind, AssertionKind::NoThrow | AssertionKind::Raises));
     if t.assertions.is_empty() && has_calls && !t.calls_assertion_helper(ctx.assertion_helpers) {
-        out.push(finding(
-            ctx,
-            "PAR001",
-            Severity::Error,
-            t.start_line,
-            format!(
-                "test '{}' exercises code but never asserts on state or a return value",
-                t.name
-            ),
-            "assert a concrete return value or resulting state".into(),
-        ));
+        if macro_smoke_test(ctx) {
+            // Rust macro tests that only invoke macros (for example `log!`)
+            // act as compile/smoke checks. They match the rule but are low
+            // value, so report them as a warning with a tuning hint.
+            out.push(finding(
+                ctx,
+                "PAR001",
+                Severity::Warning,
+                t.start_line,
+                format!(
+                    "macro smoke test '{}' calls code but never asserts on state or a return value",
+                    t.name
+                ),
+                "assert a concrete result, or add the test name to ignore_tests in .parrot.toml if it is a compile-only smoke test".into(),
+            ));
+        } else {
+            out.push(finding(
+                ctx,
+                "PAR001",
+                Severity::Error,
+                t.start_line,
+                format!(
+                    "test '{}' exercises code but never asserts on state or a return value",
+                    t.name
+                ),
+                "assert a concrete return value or resulting state".into(),
+            ));
+        }
     } else if only_error_theater {
         out.push(finding(
             ctx,
@@ -416,7 +433,11 @@ pub fn par009_deleted_or_weakened(
                 }
             }
             Some(new) => {
-                if old.assertions.len() > new.assertions.len() {
+                // Two assertions merged into one (for example `t.true(a)` and
+                // `t.true(b)` becoming `t.true(a && b)`) are not weaker. Skip
+                // the finding when every old expression survives in the new
+                // test's assertion expressions.
+                if old.assertions.len() > new.assertions.len() && !assertions_merged(old, new) {
                     out.push(Finding {
                         rule: "PAR009".into(),
                         severity: Severity::Warning,
@@ -465,7 +486,90 @@ fn par010(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
     ));
 }
 
-/// Token overlap (Jaccard) between two test names, ignoring filler words.
+/// Is a test body made only of macro invocations (for example `log!(...)`)?
+/// Those tests check that code compiles or runs, not a result.
+fn macro_smoke_test(ctx: &RuleContext<'_>) -> bool {
+    let t = ctx.test;
+    if t.start_line >= t.end_line {
+        return false;
+    }
+    let end = t.end_line.saturating_sub(1).min(ctx.source_lines.len());
+    let mut saw = false;
+    let mut open = false;
+    for line in &ctx.source_lines[t.start_line..end] {
+        let code = line.split("//").next().unwrap_or("").trim();
+        if code.is_empty() || code == "{" || code == "}" {
+            continue;
+        }
+        if !open {
+            let head = code.split('!').next().unwrap_or("");
+            let is_macro =
+                code.contains('!') && !head.contains(char::is_whitespace) && code.contains('(');
+            if !is_macro {
+                return false;
+            }
+            saw = true;
+            open = !code.ends_with(';');
+        } else if code.ends_with(';') {
+            open = false;
+        }
+    }
+    saw && !open
+}
+
+/// Are all old assertions still present, merged into fewer new assertion
+/// expressions? Every old assertion must have a recorded expression and each
+/// must appear inside one new assertion's expression (for example `a` and `b`
+/// inside `a && b`).
+fn assertions_merged(old: &TestFn, new: &TestFn) -> bool {
+    let raw = |a: &crate::ast::Assertion| a.expected_raw.clone().or_else(|| a.expected.clone());
+    let new_exprs: Vec<String> = new
+        .assertions
+        .iter()
+        .filter_map(raw)
+        .map(|s| crate::ast::flatten(&s))
+        .filter(|s| !s.is_empty())
+        .collect();
+    if new_exprs.is_empty() {
+        return false;
+    }
+    old.assertions.iter().all(|a| {
+        let Some(expr) = raw(a) else {
+            return false;
+        };
+        let expr = crate::ast::flatten(&expr);
+        if expr.is_empty() {
+            return false;
+        }
+        new_exprs.iter().any(|ne| contains_expr(ne, &expr))
+    })
+}
+
+/// Does `haystack` contain `needle` as a whole expression, not as part of a
+/// longer identifier (so `a` matches `a&&b` but not `abc`)?
+fn contains_expr(haystack: &str, needle: &str) -> bool {
+    let is_ident = |c: char| c.is_alphanumeric() || c == '_' || c == '.' || c == ':';
+    let mut start = 0;
+    while let Some(pos) = haystack[start..].find(needle) {
+        let at = start + pos;
+        let before = haystack[..at].chars().next_back();
+        let after = haystack[at + needle.len()..].chars().next();
+        let before_ok = before.map(|c| !is_ident(c)).unwrap_or(true);
+        let after_ok = after.map(|c| !is_ident(c)).unwrap_or(true);
+        if before_ok && after_ok {
+            return true;
+        }
+        start = at + 1;
+        if start >= haystack.len() {
+            break;
+        }
+    }
+    false
+}
+
+/// Token overlap between two test names, ignoring filler words. Renamed tests
+/// often reword one half of the name, so a name also counts as similar when
+/// most words of the shorter name are shared (at least two).
 fn name_similarity(a: &str, b: &str) -> f64 {
     fn tokens(s: &str) -> std::collections::BTreeSet<String> {
         // Ignore describe/suite prefixes: only the test's own name identifies it.
@@ -498,9 +602,16 @@ fn name_similarity(a: &str, b: &str) -> f64 {
     if ta.is_empty() || tb.is_empty() {
         return 0.0;
     }
-    let inter = ta.intersection(&tb).count() as f64;
+    let inter = ta.intersection(&tb).count();
     let union = ta.union(&tb).count() as f64;
-    inter / union
+    let jaccard = inter as f64 / union;
+    let shorter = ta.len().min(tb.len()) as f64;
+    let containment = inter as f64 / shorter;
+    if inter >= 2 && containment >= 0.6 {
+        jaccard.max(containment)
+    } else {
+        jaccard
+    }
 }
 
 /// Check for an inline `parrot-ignore` comment on the finding's line or the
@@ -624,6 +735,68 @@ mod tests {
             par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(findings[0].message.contains("really removed test"));
+    }
+
+    #[test]
+    fn par009_accepts_reworded_rename() {
+        let old = vec![test_fn(
+            "RateLimit-Reset is treated the same as Retry-After",
+            20,
+            1,
+        )];
+        let new = vec![test_fn(
+            "RateLimit-Reset delay seconds are respected like Retry-After",
+            40,
+            1,
+        )];
+        let moved = std::collections::HashSet::new();
+        let findings =
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn par009_accepts_merged_assertions() {
+        let with = |name: &str, line: usize, exprs: &[&str]| TestFn {
+            name: name.into(),
+            start_line: line,
+            end_line: line + 3,
+            assertions: exprs
+                .iter()
+                .map(|e| Assertion {
+                    kind: AssertionKind::Truthy,
+                    matcher: "true".into(),
+                    line: line + 1,
+                    expected: None,
+                    expected_raw: Some((*e).into()),
+                })
+                .collect(),
+            calls: vec![],
+            mocks: vec![],
+            catch_only: false,
+            snapshot_lines: vec![],
+            tautology_lines: vec![],
+            swallowed_assertion_lines: vec![],
+            skip_directives: vec![],
+        };
+        let moved = std::collections::HashSet::new();
+        // `t.true(a); t.true(b)` became `t.true(a && b)`.
+        let old = vec![with("caps total time", 10, &["a", "b"])];
+        let new = vec![with("caps total time", 10, &["a&&b"])];
+        let findings =
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+        assert!(findings.is_empty(), "{findings:?}");
+        // A really dropped assertion is still reported.
+        let old = vec![with("caps total time", 10, &["a", "b", "c"])];
+        let findings =
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        // `a` is not contained in `abc` as a whole expression.
+        let old = vec![with("caps total time", 10, &["a", "b"])];
+        let new = vec![with("caps total time", 10, &["abc&&b"])];
+        let findings =
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+        assert_eq!(findings.len(), 1, "{findings:?}");
     }
 
     #[test]

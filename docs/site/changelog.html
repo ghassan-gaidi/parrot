@@ -22,8 +22,51 @@
 The format follows <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>
 and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <h2 id="unreleased">[Unreleased]</h2>
-<h2 id="110-2026-12-27">[1.1.0] - 2026-12-27</h2>
 <h3 id="added">Added</h3>
+<ul>
+<li><code>--format html</code>: a single-file, self-contained HTML report (no scripts, no
+  network requests) with findings, survivors, and a table of all mutants.</li>
+<li><code>parrot mcp</code>: a small stdio MCP server with one tool, <code>audit_diff</code>, so coding
+  agents can run the audit and get the JSON report without shell parsing.</li>
+<li><code>scripts/install.sh</code>: a one-line installer for the prebuilt Linux x86_64 and
+  macOS archives, with SHA-256 verification.</li>
+<li><code>--full-suite</code> flag and <code>full_suite</code> config key to run every test for each
+  language when the narrowed scope is not trusted.</li>
+<li>Survivor groups: each surviving mutant gets <code>survivor_group</code> in JSON
+  (<code>no_coverage</code> when no test calls the changed function, <code>needs_test</code> when
+  tests call it but none pin the behavior). Text, Markdown, HTML, and the TUI
+  show the label.</li>
+<li><code>--no-confirm-survivors</code> flag and <code>confirm_survivors</code> config key to skip the
+  survivor confirmation run.</li>
+</ul>
+<h3 id="changed">Changed</h3>
+<ul>
+<li>Rust test scope now includes library unit tests (<code>cargo test --lib --test
+  &lt;name&gt;</code>) when the scope is one integration test file, and call-based test
+  selection now applies to Rust as well as JavaScript and Python. This removes
+  the main source of scope-caused false survivors in the real-PR study (8 of
+  17 survivors).</li>
+<li>A survived mutant is applied and run once more before it is reported, so a
+  single flaky pass is not reported as a coverage gap.</li>
+<li>PAR001 reports macro-only smoke tests (a Rust test body that only invokes
+  macros, such as <code>log!</code>) as a warning with an <code>ignore_tests</code> hint instead of
+  an error.</li>
+</ul>
+<h3 id="fixed">Fixed</h3>
+<ul>
+<li>PAR009 treats a reworded test name as a rename when most words of the
+  shorter name are shared, and does not report fewer assertions when the old
+  expressions all survive inside new combined assertions (for example
+  <code>t.true(a); t.true(b)</code> merged into <code>t.true(a &amp;&amp; b)</code>).</li>
+<li>A baseline run that executes zero tests (for example a cargo filter that
+  matches nothing) is now a failed baseline (exit <code>3</code>) instead of reporting
+  every mutant as killed or survived.</li>
+<li>Removed the unused <code>walkdir</code> dependency.</li>
+<li>Docs: fixed the action example version and JSON version in <code>docs/CLI.md</code>, and
+  the rule range and report formats in <code>docs/ARCHITECTURE.md</code>.</li>
+</ul>
+<h2 id="110-2026-12-27">[1.1.0] - 2026-12-27</h2>
+<h3 id="added_1">Added</h3>
 <ul>
 <li>Interactive terminal view: <code>parrot --tui</code> opens the results in a two-pane
   browser built on <code>ratatui</code>. It has tabs for findings, survivors, and all
@@ -35,7 +78,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   <code>NO_COLOR</code> is set), and ends with a one-line <code>Result</code> summary.</li>
 </ul>
 <h2 id="100-2026-12-27">[1.0.0] - 2026-12-27</h2>
-<h3 id="added_1">Added</h3>
+<h3 id="added_2">Added</h3>
 <ul>
 <li>Static documentation site generated from the Markdown sources by
   <code>scripts/build_docs_site.py</code> into <code>docs/site/</code> (14 pages with shared
@@ -47,7 +90,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   triaged as 7 real gaps, 2 equivalent mutants, and 8 scope-caused false
   survivors. <code>docs/EVALUATION.md</code> now reports survivor accuracy on real PRs.</li>
 </ul>
-<h3 id="fixed">Fixed</h3>
+<h3 id="fixed_1">Fixed</h3>
 <ul>
 <li>Rust test scope: <code>src/tests/&lt;name&gt;.rs</code> unit-test modules are run with a test
   name filter instead of being passed as a cargo <code>--test</code> target, and nested
@@ -62,7 +105,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   survivors when the neutral value was already <code>None</code>.</li>
 </ul>
 <h2 id="070-2026-12-26">[0.7.0] - 2026-12-26</h2>
-<h3 id="added_2">Added</h3>
+<h3 id="added_3">Added</h3>
 <ul>
 <li>Real-world evaluation harness <code>scripts/evaluate_prs.py</code>, raw results and
   per-finding triage in <code>studies/real_pr_eval/</code>, and <code>docs/EVALUATION.md</code>:
@@ -75,7 +118,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   (<code>toHaveBeenCalledOnce</code>, <code>toHaveBeenCalledBefore</code>, <code>toHaveNthCalledWith</code>,
   <code>toHaveReturned*</code>, ...).</li>
 </ul>
-<h3 id="fixed_1">Fixed</h3>
+<h3 id="fixed_2">Fixed</h3>
 <ul>
 <li>TypeScript/JavaScript no longer treats a <code>try/catch</code> inside a callback
   argument (for example an IIFE that computes an expected value) as a
@@ -95,7 +138,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   Windows.</li>
 </ul>
 <h2 id="060-2026-12-26">[0.6.0] - 2026-12-26</h2>
-<h3 id="added_3">Added</h3>
+<h3 id="added_4">Added</h3>
 <ul>
 <li><code>parrot install-agent [--tool claude|codex|cursor|all]</code>: writes a Parrot
   skill file for Claude Code, Codex, and Cursor, a Claude Code <code>Stop</code> hook that
@@ -110,7 +153,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li><code>docs/AGENTS.md</code> with the agent workflow and manual setup.</li>
 </ul>
 <h2 id="050-2026-12-26">[0.5.0] - 2026-12-26</h2>
-<h3 id="added_4">Added</h3>
+<h3 id="added_5">Added</h3>
 <ul>
 <li>Incremental mutation cache in <code>.parrot/cache.json</code>: results are keyed by
   language, file, byte range, operator, replacement, source hash, and test
@@ -128,7 +171,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li>Jest fixture and end-to-end integration test; <code>summary.cached</code> in JSON.</li>
 </ul>
 <h2 id="040-2026-12-26">[0.4.0] - 2026-12-26</h2>
-<h3 id="added_5">Added</h3>
+<h3 id="added_6">Added</h3>
 <ul>
 <li><code>PAR006</code> (error): tautological assertions that can never fail, such as
   <code>expect(x).toBe(x)</code>, <code>expect(true).toBe(true)</code>, <code>assert x == x</code>,
@@ -148,7 +191,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li>SARIF rule metadata for all new rules.</li>
 </ul>
 <h2 id="030-2026-12-26">[0.3.0] - 2026-12-26</h2>
-<h3 id="added_6">Added</h3>
+<h3 id="added_7">Added</h3>
 <ul>
 <li>Optional <code>.parrot.toml</code> config: per-rule <code>off</code>/<code>warning</code>/<code>error</code>, <code>ignore_paths</code>,
   <code>ignore_tests</code>, extra <code>assertion_helpers</code>, <code>max_mutants</code>,
@@ -162,13 +205,13 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   <code>findings</code>; <code>--fail-on-survivors</code> maps to <code>survivors</code>.</li>
 <li><code>--config &lt;file&gt;</code> to point at a config file outside the repository root.</li>
 </ul>
-<h3 id="changed">Changed</h3>
+<h3 id="changed_1">Changed</h3>
 <ul>
 <li>Snapshots (PAR005) now require a fixture next to the test file and named after
   it, not just any <code>.snap</code> file in the repository.</li>
 </ul>
 <h2 id="020-2026-12-26">[0.2.0] - 2026-12-26</h2>
-<h3 id="added_7">Added</h3>
+<h3 id="added_8">Added</h3>
 <ul>
 <li>Report formats <code>--format sarif</code>, <code>--format github</code>, and <code>--format markdown</code>.
   SARIF includes rule metadata, snippets, and stable fingerprints so alerts
@@ -184,7 +227,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   with SHA-256 checksums, and <code>cargo-binstall</code> metadata in <code>Cargo.toml</code>.</li>
 <li>Install instructions in the README and a CI section in <code>docs/CLI.md</code>.</li>
 </ul>
-<h3 id="changed_1">Changed</h3>
+<h3 id="changed_2">Changed</h3>
 <ul>
 <li>The CLI now keeps progress on stderr for SARIF output, like JSON.</li>
 </ul>
