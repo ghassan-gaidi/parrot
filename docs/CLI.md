@@ -184,7 +184,7 @@ The shape below is abridged; comments are for readability only.
 
 ```jsonc
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "mode": "main..HEAD",
   "repo": "/work/api",
   "duration_ms": 892,
@@ -357,7 +357,7 @@ steps:
 ```
 
 `@v1` is a floating tag that follows the latest 1.x release. Pin an exact
-release tag such as `@v1.1.0` if you want no automatic updates.
+release tag such as `@v1.2.0` if you want no automatic updates.
 
 ### Manual workflow
 

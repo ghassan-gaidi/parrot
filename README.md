@@ -23,7 +23,7 @@ file is needed to start.
   and a diff of the change.
 
 ```text
-parrot 1.1.0 · working tree
+parrot 1.2.0 · working tree
 
 repo      /home/dev/shop
 files     3 changed files scanned
