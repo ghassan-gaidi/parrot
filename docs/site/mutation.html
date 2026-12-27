@@ -99,8 +99,7 @@ returns.</p>
    survived. To rule out a flaky pass, a survivor is applied and run once more,
    and is reported only if the second run also passes. Disable that with
    <code>--no-confirm-survivors</code> or <code>confirm_survivors = false</code> in <code>.parrot.toml</code>.
-   A mutant that does not compile is killed with the failing test name
-   <code>compile error</code>. Timeouts and setup failures are reported separately.</li>
+   A mutant that does not compile is reported as skipped, not killed. Timeouts and setup failures are reported separately.</li>
 </ol>
 <p>Timeouts are <code>max(1s, baseline duration × --timeout-multiplier)</code> (default
 multiplier <code>3</code>). Test commands run in their own process group, so a hung suite is

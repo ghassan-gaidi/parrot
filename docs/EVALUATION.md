@@ -243,6 +243,10 @@ real-PR result is smaller and noisier, and exposes the limitation below.
 
 ## Limitations
 
+- The 1.2 static run reuses the 60 PRs whose triage drove the rule fixes, so its
+  false-positive rate is not a held-out measurement.
+- These runs predate the change that reports mutants that fail to compile as
+  skipped. Rust kill counts above can include compile errors.
 - Triage was done by one reviewer (the author) using the rule definitions in
   [RULES.md](RULES.md). Findings that match a rule's documented definition
   (raises-only tests, inline snapshots in new test files, smoke tests with no

@@ -135,7 +135,7 @@ Rule and mutation decisions never depend on the grammar at the decision point.</
 <li>Parse the right-hand revision from the range (if one exists).</li>
 <li>Materialize it with <code>git archive</code> piped into <code>tar</code> under a tracked temp dir.</li>
 <li>Overlay gitignored local paths (dependency/build outputs such as
-   <code>node_modules</code>, <code>.venv</code>, and <code>target</code>) using hardlinks.</li>
+   <code>node_modules</code>, <code>.venv</code>, and <code>target</code>) as copies.</li>
 <li>Read changed sources with <code>git show &lt;rev&gt;:&lt;path&gt;</code>.</li>
 <li>Detect the runner from the snapshot, then run the baseline and mutants there.</li>
 </ol>
@@ -143,9 +143,11 @@ Rule and mutation decisions never depend on the grammar at the decision point.</
 the user's checkout directly and includes untracked files.</p>
 <h2 id="isolation-and-restoration">Isolation and restoration</h2>
 <ul>
-<li>Each worker gets a hardlink copy of the repository (<code>cp -al</code>), excluding <code>.git</code>.</li>
-<li>Mutations are written to a unique temp file and atomically renamed into place.
-  Renaming breaks the hardlink, so the user's original inode is never modified.</li>
+<li>Each worker gets its own copy of the repository, excluding <code>.git</code>
+  (<code>cp -a --reflink=auto</code>, so copy-on-write filesystems stay cheap). Hardlinks
+  are not used, because a test that writes a file in place would change the
+  original. Symlinks are preserved and can still point outside the copy.</li>
+<li>Mutations are written to a unique temp file and atomically renamed into place.</li>
 <li>Every touched file is registered with a restore guard. RAII restores on normal
   return and panic.</li>
 <li>A SIGINT/SIGTERM handler kills running test process groups, restores files, and
