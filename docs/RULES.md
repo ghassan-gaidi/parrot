@@ -57,10 +57,10 @@ test("creates user", async () => {
 ```
 
 If a test has no calls and no assertions, it is ignored rather than reported.
-A test whose body is only macro invocations (for example `log!(...)` in Rust)
-is reported as a warning instead of an error, because these tests often act as
-compile or smoke checks. Add such a test name to `ignore_tests` if it is not
-useful to review.
+A test with no assertions whose body is only bindings, loops, `use` items, and
+macro invocations (for example `log!(...)` in Rust) is reported as a warning
+instead of an error, because these tests often act as compile or smoke checks.
+Add such a test name to `ignore_tests` if it is not useful to review.
 
 Two precision exceptions apply. A test that calls a project assertion helper
 (`assert_output(...)`, `assertSnapshot(...)` — names starting with `assert_` or
@@ -243,7 +243,9 @@ assertions than before. A test at the same position under a new name counts as
 a rename, not a removal. A reworded name also counts as a rename when most
 words of the shorter name are shared (at least two). Fewer assertions are not
 reported when the old expressions all survive inside new combined assertions,
-for example `t.true(a); t.true(b)` merged into `t.true(a && b)`.
+for example `t.true(a); t.true(b)` merged into `t.true(a && b)`. An assertion
+whose expression was only edited (for example a timeout value changed) is
+paired with the new assertion of the same kind and does not count as removed.
 
 ```diff
 -  it("rejects expired tokens", () => {

@@ -486,41 +486,90 @@ fn par010(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
     ));
 }
 
-/// Is a test body made only of macro invocations (for example `log!(...)`)?
-/// Those tests check that code compiles or runs, not a result.
+/// Are two flattened expressions almost the same text? Used to pair an
+/// assertion whose argument was edited (for example a timeout value) so it does
+/// not count as a removed assertion.
+fn expr_similar(a: &str, b: &str) -> bool {
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a == b {
+        return true;
+    }
+    let ac: Vec<char> = a.chars().collect();
+    let bc: Vec<char> = b.chars().collect();
+    let prefix = ac.iter().zip(&bc).take_while(|(x, y)| x == y).count();
+    let suffix = ac
+        .iter()
+        .rev()
+        .zip(bc.iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    let shorter = ac.len().min(bc.len());
+    let covered = (prefix + suffix).min(shorter);
+    covered * 5 >= ac.len().max(bc.len()) * 4
+}
+
+/// Is a test body a macro smoke test? That is the case when it has no
+/// assertions and every statement either binds a value, loops, or invokes a
+/// macro (for example `log!(...)` and `all_log_macros!(...)` in Rust). Those
+/// tests check that code compiles or runs, not a result.
 fn macro_smoke_test(ctx: &RuleContext<'_>) -> bool {
     let t = ctx.test;
     if t.start_line >= t.end_line {
         return false;
     }
     let end = t.end_line.saturating_sub(1).min(ctx.source_lines.len());
-    let mut saw = false;
-    let mut open = false;
+    let mut saw_macro = false;
+    let mut balance = 0i32;
+    let mut in_use = false;
     for line in &ctx.source_lines[t.start_line..end] {
         let code = line.split("//").next().unwrap_or("").trim();
         if code.is_empty() || code == "{" || code == "}" {
             continue;
         }
-        if !open {
-            let head = code.split('!').next().unwrap_or("");
-            let is_macro =
-                code.contains('!') && !head.contains(char::is_whitespace) && code.contains('(');
-            if !is_macro {
-                return false;
+        if in_use {
+            if code.ends_with(';') {
+                in_use = false;
             }
-            saw = true;
-            open = !code.ends_with(';');
-        } else if code.ends_with(';') {
-            open = false;
+            continue;
         }
+        let delta = code.matches('(').count() as i32 - code.matches(')').count() as i32;
+        if balance > 0 {
+            balance = (balance + delta).max(0);
+            continue;
+        }
+        if code.starts_with("use ") {
+            in_use = !code.ends_with(';');
+            continue;
+        }
+        if code.starts_with("let ") || code.starts_with("for ") || code == "};" {
+            // `let x = log_enabled!(...);` still calls a macro.
+            if code.contains('!') {
+                saw_macro = true;
+            }
+            balance = delta.max(0);
+            continue;
+        }
+        let head = code
+            .split(|c: char| c == '(' || c == '!' || c.is_whitespace())
+            .next()
+            .unwrap_or("");
+        if !head.is_empty() && code.starts_with(&format!("{head}!")) {
+            saw_macro = true;
+            balance = delta.max(0);
+            continue;
+        }
+        return false;
     }
-    saw && !open
+    saw_macro && balance == 0
 }
 
-/// Are all old assertions still present, merged into fewer new assertion
-/// expressions? Every old assertion must have a recorded expression and each
-/// must appear inside one new assertion's expression (for example `a` and `b`
-/// inside `a && b`).
+/// Are the old assertions still present, merged into fewer new assertion
+/// expressions? Old and new assertions with the same kind and matcher are
+/// paired in order (an argument may change, as in a timeout value). Every
+/// remaining old assertion must have a recorded expression that appears inside
+/// one new assertion's expression (for example `a` and `b` inside `a && b`).
 fn assertions_merged(old: &TestFn, new: &TestFn) -> bool {
     let raw = |a: &crate::ast::Assertion| a.expected_raw.clone().or_else(|| a.expected.clone());
     let new_exprs: Vec<String> = new
@@ -530,18 +579,37 @@ fn assertions_merged(old: &TestFn, new: &TestFn) -> bool {
         .map(|s| crate::ast::flatten(&s))
         .filter(|s| !s.is_empty())
         .collect();
+    let mut used = vec![false; new.assertions.len()];
+    let mut unpaired_old = Vec::new();
+    for oa in &old.assertions {
+        let pair = new.assertions.iter().enumerate().position(|(i, na)| {
+            if used[i] || na.kind != oa.kind || na.matcher != oa.matcher {
+                return false;
+            }
+            match (raw(oa), raw(na)) {
+                (Some(a), Some(b)) => {
+                    expr_similar(&crate::ast::flatten(&a), &crate::ast::flatten(&b))
+                }
+                _ => false,
+            }
+        });
+        match pair {
+            Some(i) => used[i] = true,
+            None => unpaired_old.push(oa),
+        }
+    }
+    if unpaired_old.is_empty() {
+        return true;
+    }
     if new_exprs.is_empty() {
         return false;
     }
-    old.assertions.iter().all(|a| {
+    unpaired_old.iter().all(|a| {
         let Some(expr) = raw(a) else {
             return false;
         };
         let expr = crate::ast::flatten(&expr);
-        if expr.is_empty() {
-            return false;
-        }
-        new_exprs.iter().any(|ne| contains_expr(ne, &expr))
+        !expr.is_empty() && new_exprs.iter().any(|ne| contains_expr(ne, &expr))
     })
 }
 
@@ -797,6 +865,164 @@ mod tests {
         let findings =
             par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
         assert_eq!(findings.len(), 1, "{findings:?}");
+        // A modified assertion of the same kind next to a merged pair (like
+        // `throwsAsync` with a new timeout value) is not a weakening.
+        let with_kind = |name: &str, pairs: &[(AssertionKind, &str, &str)]| TestFn {
+            name: name.into(),
+            start_line: 10,
+            end_line: 20,
+            assertions: pairs
+                .iter()
+                .map(|(kind, matcher, e)| Assertion {
+                    kind: *kind,
+                    matcher: (*matcher).into(),
+                    line: 12,
+                    expected: None,
+                    expected_raw: Some((*e).into()),
+                })
+                .collect(),
+            calls: vec![],
+            mocks: vec![],
+            catch_only: false,
+            snapshot_lines: vec![],
+            tautology_lines: vec![],
+            swallowed_assertion_lines: vec![],
+            skip_directives: vec![],
+        };
+        let old = vec![with_kind(
+            "caps total time",
+            &[
+                (AssertionKind::Raises, "throwsAsync", "req(timeout:1000)"),
+                (AssertionKind::Truthy, "true", "a"),
+                (AssertionKind::Truthy, "true", "b"),
+            ],
+        )];
+        let new = vec![with_kind(
+            "caps total time",
+            &[
+                (AssertionKind::Raises, "throwsAsync", "req(timeout:2000)"),
+                (AssertionKind::Truthy, "true", "a&&b"),
+            ],
+        )];
+        let findings =
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn par001_lowers_severity_for_macro_smoke_tests() {
+        let test = TestFn {
+            name: "kv_net".into(),
+            start_line: 2,
+            end_line: 8,
+            assertions: vec![],
+            calls: vec![crate::ast::Call {
+                name: "log".into(),
+                line: 0,
+            }],
+            mocks: vec![],
+            catch_only: false,
+            snapshot_lines: vec![],
+            tautology_lines: vec![],
+            swallowed_assertion_lines: vec![],
+            skip_directives: vec![],
+        };
+        let lines: Vec<String> = [
+            "#[test]",
+            "fn kv_net() {",
+            "    let logger = Logger;",
+            "    for lvl in log::Level::iter() {",
+            "        log!(lvl, \"hello\");",
+            "        all_log_macros!(lvl, \"hello\");",
+            "    }",
+            "}",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let ctx = RuleContext {
+            file: Path::new("tests/macros.rs"),
+            added: &[1, 2, 3, 4, 5, 6, 7, 8],
+            source_lines: &lines,
+            test: &test,
+            production: &[],
+            snapshot_fixture_exists: false,
+            file_is_new: true,
+            assertion_helpers: &[],
+        };
+        let findings = evaluate(&ctx);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.rule == "PAR001" && f.severity == Severity::Warning),
+            "{findings:?}"
+        );
+
+        // A `use` block and a `let` binding with a macro are allowed too.
+        let lines3: Vec<String> = [
+            "#[test]",
+            "fn kv_net() {",
+            "    use std::{",
+            "        net::{IpAddr, Ipv4Addr},",
+            "    };",
+            "    let _enabled = log_enabled!(Info);",
+            "    log!(lvl, \"hello\");",
+            "}",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let mut with_use = test.clone();
+        with_use.end_line = 8;
+        let ctx = RuleContext {
+            file: Path::new("tests/macros.rs"),
+            added: &[1, 2, 3, 4, 5, 6, 7, 8],
+            source_lines: &lines3,
+            test: &with_use,
+            production: &[],
+            snapshot_fixture_exists: false,
+            file_is_new: true,
+            assertion_helpers: &[],
+        };
+        let findings = evaluate(&ctx);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.rule == "PAR001" && f.severity == Severity::Warning),
+            "{findings:?}"
+        );
+
+        // A body with a normal call statement is still an error.
+        let mut normal = test.clone();
+        normal.end_line = 6;
+        let lines2: Vec<String> = [
+            "#[test]",
+            "fn kv_net() {",
+            "    let x = add(1, 2);",
+            "    log!(x);",
+            "    finish(x);",
+            "}",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        let ctx = RuleContext {
+            file: Path::new("tests/macros.rs"),
+            added: &[1, 2, 3, 4, 5, 6],
+            source_lines: &lines2,
+            test: &normal,
+            production: &[],
+            snapshot_fixture_exists: false,
+            file_is_new: true,
+            assertion_helpers: &[],
+        };
+        let findings = evaluate(&ctx);
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.rule == "PAR001" && f.severity == Severity::Error),
+            "{findings:?}"
+        );
     }
 
     #[test]

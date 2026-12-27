@@ -1,15 +1,25 @@
 # Real-world PR evaluation
 
-This is the trust-gate evaluation for the 1.0 release: Parrot's static audit
-run on merged pull requests from public repositories, with every finding
-triaged by hand, plus mutation-mode runs on a subset of those PRs. The raw
-static data is under `studies/real_pr_eval/`:
+This is the trust-gate evaluation for Parrot: the static audit run on merged
+pull requests from public repositories, with every finding triaged by hand,
+plus mutation-mode runs on a subset of those PRs. The study was measured twice
+on the same PRs and commits:
 
-- `results.json` - the final 60-PR run (one entry per PR, with findings and
-  timing).
+- **1.0 run** - the release build (`results.json`).
+- **1.2 run** - the development build on `main` after the survivor-accuracy,
+  report, and rule fixes (`results_1.2.json`). This is the current set of
+  numbers.
+
+The raw static data is under `studies/real_pr_eval/`:
+
+- `results_1.2.json` - the 60-PR run on the 1.2 build (one entry per PR, with
+  findings and timing).
+- `triage_1.2.json` - the verdict and reason for each finding in
+  `results_1.2.json`.
+- `results.json` - the 60-PR run on the 1.0 build.
+- `triage.json` - the verdict and reason for each finding in `results.json`.
 - `results_before_fixes.json` - the first run on the same corpus, before the
   defects it exposed were fixed.
-- `triage.json` - the verdict and reason for each finding in `results.json`.
 
 ## Corpus
 
@@ -21,12 +31,15 @@ file, checks out the PR's merge base and head in a shallow clone, and runs:
 parrot diff BASE..HEAD --static-only --format json
 ```
 
-| Language | Repositories | Merged PRs | Findings |
-|---|---|---:|---:|
-| TypeScript / JavaScript | ky, zustand, ofetch, zod, hono | 20 | 7 |
-| Python | httpx, multidict, itsdangerous, starlette, packaging | 20 | 7 |
-| Rust | log, anyhow, thiserror, semver, bitflags | 20 | 12 |
-| **Total** | **15** | **60** | **26** |
+The 1.2 run used `--from-results studies/real_pr_eval/results.json` so that it
+ran on exactly the same 60 PRs and commits as the 1.0 run.
+
+| Language | Repositories | Merged PRs | Findings (1.2) | Findings (1.0) |
+|---|---|---:|---:|---:|
+| TypeScript / JavaScript | ky, zustand, ofetch, zod, hono | 20 | 5 | 7 |
+| Python | httpx, multidict, itsdangerous, starlette, packaging | 20 | 7 | 7 |
+| Rust | log, anyhow, thiserror, semver, bitflags | 20 | 12 | 12 |
+| **Total** | **15** | **60** | **24** | **26** |
 
 Four PRs per repository are selected from recent merged PRs that touch tests,
 ordered by GitHub's "recently updated" search. Merge dates span 2019-2026; one
@@ -34,38 +47,40 @@ old PR (`encode/httpx#1`, the 2019 initial import) appears because it was
 updated recently. Each PR's diff range matched the PR's changed files
 (`range_files_match: true` for all 60).
 
-## Results after triage
+## Results after triage (1.2 build)
 
 | Rule | Findings | True positives | False positives | False-positive rate |
 |---|---:|---:|---:|---:|
 | PAR001 (no assertions / raises only) | 14 | 14 | 0 | 0% |
 | PAR002 (existence or truthiness only) | 1 | 1 | 0 | 0% |
 | PAR005 (unreviewed generated output) | 7 | 7 | 0 | 0% |
-| PAR009 (removed or weakened test) | 4 | 2 | 2 | 50% |
-| **Total** | **26** | **24** | **2** | **7.7%** |
+| PAR009 (removed or weakened test) | 2 | 2 | 0 | 0% |
+| **Total** | **24** | **24** | **0** | **0%** |
 
-- **Finding-level false-positive rate: 2/26 = 7.7%** (precision 92.3%).
-- **PR-level:** 50 of 60 PRs (83%) produced no findings. 10 PRs produced at
-  least one finding. One PR (`sindresorhus/ky#874`) produced only the two
-  false positives. The other 9 flagged PRs had at least one true positive.
+- **Finding-level false-positive rate: 0/24 = 0%** (measured on this corpus).
+- **PR-level:** 51 of 60 PRs (85%) produced no findings. 9 PRs produced at
+  least one finding, and each of those 9 has at least one true positive.
 - **Time-to-first-result:** a single PR static run takes a median of
-  **169 ms** inside Parrot (p95 445 ms, max 868 ms). Process wall time
-  including startup has a median of **182 ms** (p95 470 ms, max 887 ms). All
-  60 PRs together took 13.2 s of Parrot run time. The median diff touched 2
-  scanned files (max 16).
-- **Exit behavior:** 50 runs exited 0 (no findings), 10 exited 1 (findings).
+  **103 ms** inside Parrot (p95 404 ms, max 427 ms). Process wall time
+  including startup has a median of **115 ms** (p95 423 ms, max 440 ms). All
+  60 PRs together took 8.5 s of Parrot run time. The median diff touched 2
+  scanned files (max 16). These timings were measured on the same machine as
+  the 1.0 run, with the checkout directory and file caches already warm.
+- **Exit behavior:** 51 runs exited 0 (no findings), 9 exited 1 (findings).
+- **Severity:** 21 warnings and 3 errors. The 3 errors are the raises-only
+  tests; the 11 macro smoke tests are now warnings.
 
 ### What the true positives are
 
-- **PAR001 (14):** 11 are Rust macro compile/smoke tests in `rust-lang/log`
-  (`tests/macros.rs`) that invoke `log!` and `all_log_macros!` without any
-  assertion. They match the rule definition (exercise code, no assertion) but
-  are low-value warnings for this repository. The other 3 are raises-only tests
-  (`pytest.raises` around a call, with no check on resulting state) in
+- **PAR001 (14):** 11 are Rust macro smoke tests in `rust-lang/log`
+  (`tests/macros.rs`, PRs #673 and #724) that call `log!` and
+  `all_log_macros!` with no assertion. They match the rule definition and are
+  reported as warnings with an `ignore_tests` hint. The other 3 are raises-only
+  tests (`pytest.raises` around a call, with no check on resulting state) in
   `encode/httpx` and `aio-libs/multidict`; PAR001 deliberately covers
   raises-only tests.
-- **PAR002 (1):** `dtolnay/anyhow#467` asserts
-  `assert!(m::f(1).is_ok())` - existence/truthiness only, by design.
+- **PAR002 (1):** `dtolnay/anyhow#467` asserts `assert!(m::f(1).is_ok())` -
+  existence/truthiness only, by design.
 - **PAR005 (7):** 4 inline snapshots in a new zod test file (`zod#6828`), 3
   hardcoded expected output blobs in httpx tests (`httpx#482`, `httpx#3672`)
   with no snapshot fixture. The rule documentation explicitly includes inline
@@ -75,29 +90,28 @@ updated recently. Each PR's diff range matched the PR's changed files
   test from 3 `expect` calls to 2 in a revert PR. Both are genuine count drops
   worth reviewer attention.
 
-### The false positives
+### Change since the 1.0 run
 
-Both are PAR009 warnings in `sindresorhus/ky#874`:
+The 1.0 run produced 26 findings, including 2 false positives (both PAR009 in
+`sindresorhus/ky#874`) and 14 PAR001 errors. The 1.2 run produces 24 findings
+with 0 false positives:
 
-- `RateLimit-Reset is treated the same as Retry-After` was reported as
-  removed. The PR replaced it with new RateLimit-Reset tests (for example
-  `RateLimit-Reset delay seconds are respected like Retry-After`) that carry
-  the same intent in different words. The name-similarity heuristic misses
-  that synonym rewrite.
-- `totalTimeout with retryOnTimeout: true caps total time across retries` was
-  reported as having fewer assertions (3 -> 2). The PR merged two `t.true(...)`
-  invariants into one combined `&&` assertion. No check was removed; the count
-  is lower but the "weakened test" implication is wrong.
+- The reworded rename in `ky#874` (`RateLimit-Reset is treated the same as
+  Retry-After`) is now accepted as a rename by the name-similarity containment
+  check. That finding is gone.
+- The merged-assertion finding in `ky#874` (two `t.true(...)` checks combined
+  into one `a && b` check while a `throwsAsync` argument changed) is gone. The
+  merged-assertion check pairs assertions with the same kind and a similar
+  expression, then requires every other old expression to appear inside a new
+  one. `ky#874` now has no findings.
+- The 11 Rust macro smoke tests in `log#673` and `log#724` changed from error
+  to warning with an `ignore_tests` hint. The 3 raises-only tests stay errors.
 
-Both are warning severity; the removal finding needs a synonym-aware rename
-check or cross-language token matching, and the fewer-assertions finding needs
-to recognize equivalent merged boolean conditions.
-
-## Defects the evaluation exposed and fixed
+### First run and defects fixed before 1.0
 
 The first run on the same 60 PRs produced **91 findings** (PAR001 45, PAR009
 22, PAR002 17, PAR005 7). Triaging them exposed these parser defects, all
-fixed before the final run (91 -> 26 findings):
+fixed before the 1.0 release (91 -> 26 findings):
 
 - TypeScript/JavaScript matchers were incomplete: AVA `t.is`/`t.true`/
   `t.throwsAsync`, chai `.deep.eq`, jest-dom `toBeInTheDocument`, and mock
@@ -133,15 +147,18 @@ parrot diff BASE..HEAD --format json --no-cache --max-mutants 25 \
   --timeout-multiplier 3 --fail-on none
 ```
 
-The raw data is under `studies/real_pr_mutation/`:
+The 1.2 run used the same 23 PRs, commits, and checkouts. The raw data is under
+`studies/real_pr_mutation/`:
 
 - `sample.json` - the 23 measured PRs and the 2 exclusions.
-- `results.json` - the final mutation-mode run per PR, with all mutants.
-- `results_before_fixes.json` - the run before the scope and neutral-tail
+- `results_1.2.json` - the mutation-mode run per PR on the 1.2 build.
+- `full_suite_1.2.json` - each 1.2 survivor re-run against the repository's
+  full test suite (`scripts/triage_survivors.py`).
+- `triage_1.2.json` - the hand verdict and reason for every 1.2 survivor.
+- `results.json`, `full_suite.json`, `triage.json` - the same files for the
+  1.0 build.
+- `results_before_fixes.json` - the run before the 1.0 scope and neutral-tail
   defects below were fixed (`bitflags#489` and `rust-lang/log#727`).
-- `full_suite.json` - each survivor re-run against the repository's full test
-  suite (`scripts/triage_survivors.py`).
-- `triage.json` - the hand verdict and reason for every survivor.
 
 ### Mutation-mode results
 
@@ -152,10 +169,14 @@ The raw data is under `studies/real_pr_mutation/`:
 | Rust | 13 | 8 | 51 | 34 | 17 |
 | **Total** | **23** | **15** | **126** | **109** | **17** |
 
-All runs finished with `0` timed out and `0` skipped, using the default timeout
-multiplier (`3`). Wall time per PR with mutants ranged from 9 s to 81 s on a
-2-vCPU machine (median 34 s); most of that time is the first cold build or
-dependency setup in an isolated copy, not the mutants themselves.
+The 1.2 run produced the same counts as the 1.0 run, PR by PR. All runs
+finished with `0` timed out and `0` skipped, using the default timeout
+multiplier (`3`). In the 1.2 run, wall time per PR with mutants ranged from 8 s
+to 45 s (median 18 s) on a 2-vCPU machine with warm build caches; the 1.0 run
+ranged from 9 s to 81 s (median 34 s) with cold caches. Most of that time is
+the first build or dependency setup in an isolated copy, not the mutants
+themselves. Each survivor was run twice (the confirmation run is on by
+default), with the same counts.
 
 Eight PRs had no mutants in their diff (the added production lines contained no
 mutated operator or literal); they are kept in the results as measured runs
@@ -182,17 +203,24 @@ repository's full test suite was run:
 - **Equivalent (2):** both are `MUT_BOOL_FLIP` mutants on the `false` return
   values of `closes_turbofish` in `thiserror#459`. The value is only read when
   the current token is `>`, so the mutated branch cannot change the result.
-- **Scope-caused (8):** all in `rust-lang/log#727`. Parrot scoped Rust runs to
-  the changed test file (`tests/macros.rs`); the full suite also runs the unit
-  tests and `tests/integration.rs`, which kill all eight. The one real gap in
-  the same PR (M001) survives the full suite.
+- **Scope-caused (8):** all in `rust-lang/log#727`. Parrot's scoped run for
+  `tests/macros.rs` (`cargo test --lib --test macros.rs`, default features)
+  never compiles the changed `src/kv/key.rs`, because that module is behind
+  the `kv` features and the scoped run does not enable them. The full suite
+  with `--features std,kv,kv_sval,kv_std,kv_serde` kills all eight: six fail to
+  compile and two fail `kv` unit tests. The one real gap in the same PR (M001)
+  survives the full suite.
+
+The 1.2 change that adds library unit tests to the Rust scope did not remove
+these 8 survivors: the killing tests need the `kv` features, which the scoped
+command does not enable.
 
 On the labelled seeded corpus ([SEEDED_STUDY.md](SEEDED_STUDY.md)), survivor
 accuracy was 15/15 real gaps with 0 equivalents; on this real-PR subset it is
 7 real gaps, 2 equivalents, and 8 scope-caused false survivors out of 17. The
 real-PR result is smaller and noisier, and exposes the limitation below.
 
-### Defects the mutation evaluation exposed and fixed
+### Defects the mutation evaluation exposed and fixed before 1.0
 
 - **Rust integration-test scope.** `src/tests/<name>.rs` (a unit-test module)
   was treated as a cargo `--test <name>` target, so `bitflags#489` failed its
@@ -218,40 +246,47 @@ real-PR result is smaller and noisier, and exposes the limitation below.
 - Triage was done by one reviewer (the author) using the rule definitions in
   [RULES.md](RULES.md). Findings that match a rule's documented definition
   (raises-only tests, inline snapshots in new test files, smoke tests with no
-  assertions) are counted as true positives even when they are low-value.
+  assertions) are counted as true positives even when they are low-value. The
+  0% false-positive rate comes from this corpus and these rule definitions; it
+  is not a guarantee for other repositories.
 - The static corpus is a convenience sample of 15 well-known libraries, 4 PRs
   each; it is not a random sample of all merged PRs. The mutation subset (23
   PRs) is smaller and depends on which checkouts had working dependencies in
   the evaluation environment.
-- Mutation mode scopes Rust runs to the changed test files only. When a PR
-  changes production code and only one test file, tests elsewhere in the suite
-  are not run, which produced 8 of the 17 survivors above (all false). The same
-  risk applies to JavaScript and Python when no test file changed and call-based
-  test selection does not find the tests.
+- Mutation mode scopes Rust runs to the changed test files (plus library unit
+  tests when the scope is one integration test file) with default features.
+  Tests behind feature flags or in other test targets are not run, which
+  produced 8 of the 17 survivors above (all false). The same risk applies to
+  JavaScript and Python when no test file changed and call-based test
+  selection does not find the tests.
 - Two `ofetch` PRs could not be measured because their baseline tests fail on
   Node 24 in the evaluation environment; they are listed in `sample.json`.
 - The harness uses the GitHub search API and a shallow clone per repository;
-  the checkout is detached at each PR's head commit.
+  the checkout is detached at each PR's head commit. The 1.2 static run reused
+  the 1.0 PR list and commits through `--from-results`, so both runs cover the
+  same corpus.
 
 ## Reproduce
 
 ```sh
-# Static corpus. Requires gh (authenticated) and git; reuses /tmp/parrot-pr-eval.
+# Static corpus, 1.2 build on the same 60 PRs as the 1.0 run. Requires gh
+# (authenticated) and git; reuses /tmp/parrot-pr-eval.
 python3 scripts/evaluate_prs.py \
   --parrot target/release/parrot \
-  --out studies/real_pr_eval/results.json \
+  --out studies/real_pr_eval/results_1.2.json \
+  --from-results studies/real_pr_eval/results.json \
   --per-repo 4 --per-language 20
 
-# Mutation subset. Checkouts must have dependencies installed.
+# Mutation subset, 1.2 build. Checkouts must have dependencies installed.
 python3 scripts/evaluate_mutation_prs.py \
   --parrot target/release/parrot \
   --sample studies/real_pr_mutation/sample.json \
   --work /tmp/parrot-mut-eval \
-  --out studies/real_pr_mutation/results.json
+  --out studies/real_pr_mutation/results_1.2.json
 
 # Re-run every survivor against the repository's full suite.
 python3 scripts/triage_survivors.py \
   --work /tmp/parrot-mut-eval \
-  --results studies/real_pr_mutation/results.json \
-  --out studies/real_pr_mutation/full_suite.json
+  --results studies/real_pr_mutation/results_1.2.json \
+  --out studies/real_pr_mutation/full_suite_1.2.json
 ```

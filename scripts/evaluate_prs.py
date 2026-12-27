@@ -212,6 +212,14 @@ def main():
     parser.add_argument("--per-repo", type=int, default=4)
     parser.add_argument("--per-language", type=int, default=20)
     parser.add_argument("--languages", default="typescript,python,rust")
+    parser.add_argument(
+        "--from-results",
+        type=Path,
+        default=None,
+        help="Reuse the exact PRs and commits from an earlier results file instead "
+        "of searching GitHub for recent merged PRs. Use this to compare two "
+        "Parrot builds on the same corpus.",
+    )
     args = parser.parse_args()
 
     parrot = args.parrot.resolve()
@@ -225,13 +233,38 @@ def main():
             results = []
 
     done = {(r["repo"], r["number"]) for r in results}
+    reuse: dict[tuple[str, int], dict] = {}
+    if args.from_results:
+        for entry in json.loads(args.from_results.read_text()):
+            reuse[(entry["repo"], entry["number"])] = entry
     for language in languages:
         taken = sum(1 for r in results if r["language"] == language)
         for repo in REPOS[language]:
             if taken >= args.per_language:
                 break
             print(f"== {language}: {repo} ({taken}/{args.per_language})", flush=True)
-            prs = qualifying_prs(repo, language, args.per_repo)
+            if reuse:
+                prs = []
+                for entry in reuse.values():
+                    if entry["language"] != language or entry["repo"] != repo:
+                        continue
+                    prs.append(
+                        {
+                            "number": entry["number"],
+                            "title": entry["title"],
+                            "merged_at": entry["merged_at"],
+                            "base": entry["base"],
+                            "head": entry["head"],
+                            "files": None,
+                            "files_changed": entry["files_changed"],
+                            "test_files": entry["test_files"],
+                            "source_files": entry["source_files"],
+                        }
+                    )
+                    if len(prs) >= args.per_repo:
+                        break
+            else:
+                prs = qualifying_prs(repo, language, args.per_repo)
             repo_dir = args.workdir / repo.replace("/", "__")
             ensure_repo(repo_dir, repo)
             for pr in prs:
@@ -260,7 +293,10 @@ def main():
                 git_files = sorted(
                     p for p in diff.stdout.splitlines() if p.strip()
                 )
-                pr["range_files_match"] = git_files == sorted(pr["files"])
+                if pr.get("files") is not None:
+                    pr["range_files_match"] = git_files == sorted(pr["files"])
+                else:
+                    pr["range_files_match"] = len(git_files) == pr["files_changed"]
                 rc, report, wall_ms, stderr = run_parrot(
                     parrot, repo_dir, pr["base"], pr["head"]
                 )
@@ -277,7 +313,11 @@ def main():
                     "head": pr["head"],
                     "test_files": pr["test_files"],
                     "source_files": pr["source_files"],
-                    "files_changed": len(pr["files"]),
+                    "files_changed": (
+                        len(pr["files"])
+                        if pr.get("files") is not None
+                        else pr["files_changed"]
+                    ),
                     "range_files_match": pr["range_files_match"],
                     "exit_code": rc,
                     "wall_ms": wall_ms,

@@ -27,21 +27,25 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 - Rust test scope now includes library unit tests (`cargo test --lib --test
   <name>`) when the scope is one integration test file, and call-based test
-  selection now applies to Rust as well as JavaScript and Python. This removes
-  the main source of scope-caused false survivors in the real-PR study (8 of
-  17 survivors).
+  selection now applies to Rust as well as JavaScript and Python. In the
+  real-PR study this did not change the 8 scope-caused survivors in
+  `rust-lang/log#727`: those tests need the `kv` features, which the scoped
+  command does not enable ([EVALUATION.md](docs/EVALUATION.md)).
 - A survived mutant is applied and run once more before it is reported, so a
   single flaky pass is not reported as a coverage gap.
-- PAR001 reports macro-only smoke tests (a Rust test body that only invokes
-  macros, such as `log!`) as a warning with an `ignore_tests` hint instead of
-  an error.
+- PAR001 reports macro smoke tests (a Rust test body of bindings, loops, and
+  macro calls, such as `log!`) as a warning with an `ignore_tests` hint instead
+  of an error. In the real-PR study this changes 11 findings from error to
+  warning.
 
 ### Fixed
 
 - PAR009 treats a reworded test name as a rename when most words of the
   shorter name are shared, and does not report fewer assertions when the old
   expressions all survive inside new combined assertions (for example
-  `t.true(a); t.true(b)` merged into `t.true(a && b)`).
+  `t.true(a); t.true(b)` merged into `t.true(a && b)`). This removes both
+  false positives from the 1.0 real-PR study; the 1.2 re-run has 24 findings
+  and 0 false positives ([EVALUATION.md](docs/EVALUATION.md)).
 - A baseline run that executes zero tests (for example a cargo filter that
   matches nothing) is now a failed baseline (exit `3`) instead of reporting
   every mutant as killed or survived.

@@ -43,21 +43,25 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <ul>
 <li>Rust test scope now includes library unit tests (<code>cargo test --lib --test
   &lt;name&gt;</code>) when the scope is one integration test file, and call-based test
-  selection now applies to Rust as well as JavaScript and Python. This removes
-  the main source of scope-caused false survivors in the real-PR study (8 of
-  17 survivors).</li>
+  selection now applies to Rust as well as JavaScript and Python. In the
+  real-PR study this did not change the 8 scope-caused survivors in
+  <code>rust-lang/log#727</code>: those tests need the <code>kv</code> features, which the scoped
+  command does not enable (<a href="evaluation.html">EVALUATION.md</a>).</li>
 <li>A survived mutant is applied and run once more before it is reported, so a
   single flaky pass is not reported as a coverage gap.</li>
-<li>PAR001 reports macro-only smoke tests (a Rust test body that only invokes
-  macros, such as <code>log!</code>) as a warning with an <code>ignore_tests</code> hint instead of
-  an error.</li>
+<li>PAR001 reports macro smoke tests (a Rust test body of bindings, loops, and
+  macro calls, such as <code>log!</code>) as a warning with an <code>ignore_tests</code> hint instead
+  of an error. In the real-PR study this changes 11 findings from error to
+  warning.</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
 <li>PAR009 treats a reworded test name as a rename when most words of the
   shorter name are shared, and does not report fewer assertions when the old
   expressions all survive inside new combined assertions (for example
-  <code>t.true(a); t.true(b)</code> merged into <code>t.true(a &amp;&amp; b)</code>).</li>
+  <code>t.true(a); t.true(b)</code> merged into <code>t.true(a &amp;&amp; b)</code>). This removes both
+  false positives from the 1.0 real-PR study; the 1.2 re-run has 24 findings
+  and 0 false positives (<a href="evaluation.html">EVALUATION.md</a>).</li>
 <li>A baseline run that executes zero tests (for example a cargo filter that
   matches nothing) is now a failed baseline (exit <code>3</code>) instead of reporting
   every mutant as killed or survived.</li>
