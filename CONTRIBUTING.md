@@ -43,7 +43,7 @@ baseline parsing, and restoration.
 ## Pull requests
 
 - Keep one logical change per commit.
-- Run the three commands above locally.
+- Run the checks above locally.
 - Describe what you changed and how you checked it. Include a failing example
   for new rules and false-positive fixes.
 - Update `CHANGELOG.md` under `[Unreleased]`.

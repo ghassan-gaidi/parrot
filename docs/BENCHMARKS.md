@@ -1,4 +1,4 @@
-# parrot benchmarks and findings
+# Benchmarks and findings
 
 Measured on 2026-11-30 on the development machine:
 
@@ -11,7 +11,7 @@ the commands shown. No network access is needed to run `parrot` itself.
 
 ## Corpus acquisition
 
-Reference data lives in gitignored `data/` and `refs/`:
+Reference data lives in gitignored `data/`:
 
 ```bash
 python3 scripts/fetch_swebench.py 150    # 150 SWE-bench Verified instances
@@ -111,7 +111,9 @@ return-value replacements.
 
 ## 5. Safety verification
 
-- `cargo test`: **22 unit tests + 13 integration tests pass**; clippy is clean.
+- `cargo test`: **22 unit tests + 13 integration tests passed** at the time of
+  this measurement (64 unit tests and 24 integration tests at 1.2.0); clippy
+  was clean.
 - Integration tests assert the working tree is byte-identical after a mutation
   run, that baseline failure exits 3 without executing mutants, that
   `--max-mutants` caps execution, that range mode tests the right revision

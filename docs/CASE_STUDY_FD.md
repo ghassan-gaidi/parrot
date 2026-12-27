@@ -160,7 +160,8 @@ pretending every helper is an assertion.
 > the second case study. Re-running
 > `parrot diff b80cd53^1..b80cd53 --static-only` on this revision now reports
 > **0 static findings**. The triage above is kept as a record of the original
-> 0.1.0 behavior. See [`CASE_STUDY_2.md`](CASE_STUDY_2.md).
+> 0.1.0 behavior. See
+[`CASE_STUDY_STARLETTE_ZUSTAND.md`](CASE_STUDY_STARLETTE_ZUSTAND.md).
 
 ## Mutation results
 

@@ -1,9 +1,9 @@
 # Real-world PR evaluation
 
-This is the trust-gate evaluation for Parrot: the static audit run on merged
-pull requests from public repositories, with every finding triaged by hand,
-plus mutation-mode runs on a subset of those PRs. The study was measured twice
-on the same PRs and commits:
+This page records how Parrot performs on merged pull requests from public
+repositories: the static audit with every finding triaged by hand, plus
+mutation-mode runs on a subset of those PRs. The study was measured twice on
+the same PRs and commits:
 
 - **1.0 run** - the release build (`results.json`).
 - **1.2 run** - the development build on `main` after the survivor-accuracy,

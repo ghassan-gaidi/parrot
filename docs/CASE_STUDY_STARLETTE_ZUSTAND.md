@@ -257,7 +257,7 @@ static: no parroted-test findings
 ```
 
 The two PAR001 false positives documented in
-[`CASE_STUDY.md`](CASE_STUDY.md) are gone.
+[`CASE_STUDY_FD.md`](CASE_STUDY_FD.md) are gone.
 
 ## Recommendation
 

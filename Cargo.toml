@@ -11,7 +11,7 @@ homepage = "https://ghassan-gaidi.github.io/parrot/"
 documentation = "https://docs.rs/parrot-audit"
 keywords = ["testing", "mutation-testing", "static-analysis", "ai", "cli"]
 categories = ["development-tools::testing", "command-line-utilities"]
-exclude = ["/.freebuff", "/data", "/refs", "/target"]
+exclude = ["/target", "/studies", "/docs/site"]
 
 [[bin]]
 name = "parrot"

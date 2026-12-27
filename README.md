@@ -201,6 +201,9 @@ Full reference: [docs/CLI.md](docs/CLI.md).
 | [docs/AGENTS.md](docs/AGENTS.md) | Claude Code, Codex, and Cursor setup. |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Real-PR evaluation: false-positive rate and survivor accuracy. |
 | [docs/SEEDED_STUDY.md](docs/SEEDED_STUDY.md) | Measured precision and recall on a labelled corpus. |
+| [docs/CASE_STUDY_FD.md](docs/CASE_STUDY_FD.md) | Audit of a real Rust pull request, with triage. |
+| [docs/CASE_STUDY_STARLETTE_ZUSTAND.md](docs/CASE_STUDY_STARLETTE_ZUSTAND.md) | Audits of real Python and TypeScript pull requests. |
+| [docs/BENCHMARKS.md](docs/BENCHMARKS.md) | Throughput and comparison with cargo-mutants. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Pipeline, modules, snapshots, extension points. |
 | [CHANGELOG.md](CHANGELOG.md) | Release history. |
 

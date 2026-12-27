@@ -6,6 +6,14 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Documentation layout: `BENCHMARKS.md` moved to `docs/`, the two case
+  studies were renamed to name their targets
+  (`docs/CASE_STUDY_FD.md`, `docs/CASE_STUDY_STARLETTE_ZUSTAND.md`), the README
+  documentation index lists them, and `SECURITY.md` lists 1.2.x as supported.
+- The published crate excludes `studies/`, `docs/site/`, and `/target`.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added

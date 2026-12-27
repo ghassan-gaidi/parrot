@@ -125,4 +125,4 @@ syntactically valid for every supported language.
 | `scripts/` | Reproducible corpus fetchers; outputs stay gitignored. |
 
 Run `cargo test`, `cargo clippy --all-targets`, and `cargo bench --bench
-oss_corpus`. See [BENCHMARKS.md](../BENCHMARKS.md) for measured results.
+oss_corpus`. See [BENCHMARKS.md](BENCHMARKS.md) for measured results.
