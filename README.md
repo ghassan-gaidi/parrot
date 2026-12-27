@@ -95,7 +95,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ghassan-gaidi/parrot@v0.2.0
+      - uses: ghassan-gaidi/parrot@v1.0.0
         with:
           range: origin/${{ github.base_ref }}...HEAD
           args: --static-only --report-only
