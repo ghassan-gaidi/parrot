@@ -23,7 +23,7 @@ file is needed to start.
   and a diff of the change.
 
 ```text
-parrot 1.0.0 · working tree
+parrot 1.1.0 · working tree
 
 repo      /home/dev/shop
 files     3 changed files scanned
@@ -117,7 +117,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ghassan-gaidi/parrot@v1.0.0
+      - uses: ghassan-gaidi/parrot@v1.1.0
         with:
           range: origin/${{ github.base_ref }}...HEAD
           args: --static-only --report-only
