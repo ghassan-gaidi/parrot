@@ -124,6 +124,11 @@ the same options.</p>
 <td>Suppress progress on stderr. JSON and SARIF always imply quiet.</td>
 </tr>
 <tr>
+<td><code>--tui</code></td>
+<td>off</td>
+<td>Browse the results in an interactive terminal view after the run. Text format only. Falls back to plain text when stdout is not a terminal. See <a href="#interactive-view-tui">Interactive view</a>.</td>
+</tr>
+<tr>
 <td><code>--report-only</code></td>
 <td>off</td>
 <td>Always exit <code>0</code> when the run completes, even with findings or survivors. Errors still exit <code>2</code>.</td>
@@ -185,6 +190,9 @@ materialized revision.</p>
 <h2 id="examples">Examples</h2>
 <pre><code class="language-sh"># Fast local gate before committing
 parrot check --static-only
+
+# Browse the results interactively
+parrot --tui
 
 # Full audit of a feature branch, JSON for an artifact
 parrot diff origin/main...HEAD --format json &gt; parrot.json
@@ -400,7 +408,7 @@ one of <code>cargo</code>, <code>vitest</code>, <code>jest</code>, <code>pytest<
 <tr>
 <td><code>text</code></td>
 <td>Humans in a terminal.</td>
-<td>Default.</td>
+<td>Default. Grouped by file with colored counts on a terminal; plain when piped.</td>
 </tr>
 <tr>
 <td><code>json</code></td>
@@ -426,6 +434,58 @@ one of <code>cargo</code>, <code>vitest</code>, <code>jest</code>, <code>pytest<
 </table></div>
 <p>All formats are written to stdout. Findings or survivors still set the exit
 code unless <code>--report-only</code> is passed.</p>
+<h3 id="interactive-view-tui">Interactive view (<code>--tui</code>)</h3>
+<p><code>parrot --tui</code> runs the audit, then opens a full-screen, read-only browser
+for the results. It works with <code>--static-only</code>, <code>--dry-run</code>, and normal runs.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>↑</code> / <code>↓</code>, <code>k</code> / <code>j</code></td>
+<td>Move through the list.</td>
+</tr>
+<tr>
+<td><code>g</code> / <code>G</code>, <code>Home</code> / <code>End</code></td>
+<td>Jump to the first or last item.</td>
+</tr>
+<tr>
+<td><code>PgUp</code> / <code>PgDn</code></td>
+<td>Scroll the details pane.</td>
+</tr>
+<tr>
+<td><code>Tab</code> / <code>Shift-Tab</code>, <code>←</code> / <code>→</code></td>
+<td>Next or previous tab.</td>
+</tr>
+<tr>
+<td><code>1</code> / <code>2</code> / <code>3</code></td>
+<td>Findings, survivors, all mutants.</td>
+</tr>
+<tr>
+<td><code>y</code></td>
+<td>Copy the details to the clipboard (OSC 52).</td>
+</tr>
+<tr>
+<td><code>?</code></td>
+<td>Show or close the help overlay.</td>
+</tr>
+<tr>
+<td><code>q</code> / <code>Esc</code> / <code>Ctrl-C</code></td>
+<td>Quit.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Tabs cover static findings, surviving mutants, and every mutant with its
+status. The details pane shows the message, hint, source snippet, full diff,
+and the passing or failing tests for the selected item. Mouse capture stays
+off, so you can still select text as usual.</p>
+<p><code>--tui</code> needs <code>--format text</code> and an interactive terminal. In a pipe or CI it
+prints the plain text report instead. The exit code is the same as a normal
+run, also after you quit.</p>
 <h2 id="ci-integration">CI integration</h2>
 <h3 id="github-actions-composite-action">GitHub Actions composite action</h3>
 <p>The repository ships an <code>action.yml</code>. It installs <code>parrot-audit</code> with

@@ -2,6 +2,7 @@ use clap::{Parser, Subcommand};
 use parrot::git::DiffMode;
 use parrot::report::{FailOn, Format};
 use parrot::{report, runner, Options};
+use std::io::IsTerminal;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -16,7 +17,7 @@ use std::path::PathBuf;
         Use `parrot install-agent` to set up coding agents.\n\n\
         Exit codes: 0 clean, 1 findings (or survivors with --fail-on-survivors),\n\
         2 usage/internal error, 3 baseline tests failed, 130 interrupted.",
-    after_help = "Examples:\n  parrot\n  parrot diff main..HEAD\n  parrot check --static-only\n  parrot diff main..HEAD --format json --fail-on-survivors\n  parrot diff --max-mutants 25 --timeout-multiplier 3"
+    after_help = "Examples:\n  parrot\n  parrot --tui\n  parrot diff main..HEAD\n  parrot check --static-only\n  parrot diff main..HEAD --format json --fail-on-survivors\n  parrot diff --max-mutants 25 --timeout-multiplier 3"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -70,6 +71,10 @@ struct Cli {
     /// Suppress progress output on stderr
     #[arg(long, global = true)]
     quiet: bool,
+
+    /// Browse the results in an interactive terminal view after the run
+    #[arg(long, global = true)]
+    tui: bool,
 
     /// Always exit 0 when the run completes, even with findings or survivors
     #[arg(long, global = true)]
@@ -144,6 +149,10 @@ fn main() {
         Some(r) if !r.trim().is_empty() => DiffMode::Range(r),
         _ => DiffMode::WorkingTree,
     };
+    if cli.tui && cli.format != Format::Text {
+        eprintln!("parrot: --tui works only with --format text");
+        std::process::exit(2);
+    }
     if let Some(multiplier) = cli.timeout_multiplier {
         if !(0.1..=100.0).contains(&multiplier) {
             eprintln!("parrot: --timeout-multiplier must be between 0.1 and 100");
@@ -170,7 +179,17 @@ fn main() {
 
     match parrot::run(options) {
         Ok(outcome) => {
-            report::print(&outcome, cli.format);
+            if cli.tui && std::io::stdout().is_terminal() {
+                if let Err(e) = parrot::tui::run(&outcome) {
+                    eprintln!("parrot: {e:#}");
+                    std::process::exit(2);
+                }
+            } else {
+                if cli.tui && !cli.quiet {
+                    eprintln!("parrot: --tui needs an interactive terminal; showing text output");
+                }
+                report::print(&outcome, cli.format);
+            }
             let code = if cli.report_only {
                 0
             } else {

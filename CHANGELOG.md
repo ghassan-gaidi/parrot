@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Interactive terminal view: `parrot --tui` opens the results in a two-pane
+  browser built on `ratatui`. It has tabs for findings, survivors, and all
+  mutants, a scrollable detail pane with the full diff and test names, a `?`
+  help overlay, and `y` to copy the details over OSC 52. It falls back to
+  plain text output when stdout is not a terminal.
+- Default text output groups findings by file, adds colored severity badges,
+  counts, and diff lines when stdout is a terminal (plain when piped or when
+  `NO_COLOR` is set), and ends with a one-line `Result` summary.
+
 ## [1.0.0] - 2026-12-27
 
 ### Added

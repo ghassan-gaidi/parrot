@@ -11,6 +11,7 @@ pub mod mutator;
 pub mod report;
 pub mod rules;
 pub mod runner;
+pub mod tui;
 
 use anyhow::Result;
 use ast::{FunctionSpan, Language, ParsedFile, TestFn};

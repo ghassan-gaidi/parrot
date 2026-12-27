@@ -5,6 +5,7 @@ use crate::rules::{Finding, Severity};
 use crate::runner::{MutantStatus, RunOutcome};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::io::IsTerminal;
 
 /// Exit-code policy for a completed run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
@@ -470,7 +471,7 @@ fn print_markdown(report: &Report) {
 
 /// One-line explanation of why a mutant probably survived, based on its
 /// operator and the tests that passed while it was applied.
-fn survivor_hint(operator: Operator, passing_tests: &[String]) -> String {
+pub fn survivor_hint(operator: Operator, passing_tests: &[String]) -> String {
     let base = match operator {
         Operator::GuardDelete => "no test exercises the early-return path this guard protects",
         Operator::Boundary => "no test checks values at and around this boundary (try x-1, x, x+1)",
@@ -487,85 +488,279 @@ fn survivor_hint(operator: Operator, passing_tests: &[String]) -> String {
     }
 }
 
-fn print_text(report: &Report) {
-    println!(
-        "parrot {} — diff-scoped test audit ({})",
-        report.version, report.mode
-    );
-    println!(
-        "repo: {}  files: {}  time: {}ms",
-        report.repo, report.files_scanned, report.duration_ms
-    );
-    println!();
+/// ANSI styling for the default text output. Color is enabled only when
+/// stdout is a terminal and NO_COLOR is unset or empty.
+struct Paint {
+    on: bool,
+}
 
-    if report.static_findings.is_empty() {
-        println!("static: no parroted-test findings");
-    } else {
-        println!("static: {} finding(s)", report.static_findings.len());
-        for finding in &report.static_findings {
-            println!(
-                "  {} {} {}:{}  {}",
-                finding.rule,
-                finding.severity.as_str(),
-                finding.file,
-                finding.line,
-                finding.test
-            );
-            println!("    {}", finding.message);
-            if let Some(snippet) = &finding.snippet {
-                if !snippet.is_empty() {
-                    println!("    > {snippet}");
-                }
-            }
-            println!("    fix: {}", finding.suggestion);
+impl Paint {
+    fn detect() -> Self {
+        let no_color = std::env::var_os("NO_COLOR")
+            .map(|v| !v.is_empty())
+            .unwrap_or(false);
+        Paint {
+            on: !no_color && std::io::stdout().is_terminal(),
         }
     }
-    println!();
 
+    fn wrap(&self, code: &str, text: &str) -> String {
+        if self.on {
+            format!("\x1b[{code}m{text}\x1b[0m")
+        } else {
+            text.to_string()
+        }
+    }
+
+    fn bold(&self, text: &str) -> String {
+        self.wrap("1", text)
+    }
+
+    fn dim(&self, text: &str) -> String {
+        self.wrap("2", text)
+    }
+
+    fn red(&self, text: &str) -> String {
+        self.wrap("1;31", text)
+    }
+
+    fn yellow(&self, text: &str) -> String {
+        self.wrap("1;33", text)
+    }
+
+    fn green(&self, text: &str) -> String {
+        self.wrap("1;32", text)
+    }
+
+    fn cyan(&self, text: &str) -> String {
+        self.wrap("36", text)
+    }
+
+    fn label(&self, text: &str) -> String {
+        // Fixed-width labels keep the metadata column aligned.
+        self.dim(&format!("{text:<9}"))
+    }
+}
+
+fn plural(n: usize, word: &str) -> String {
+    if n == 1 {
+        format!("{n} {word}")
+    } else {
+        format!("{n} {word}s")
+    }
+}
+
+fn format_duration(ms: u64) -> String {
+    if ms < 1000 {
+        format!("{ms}ms")
+    } else {
+        format!("{:.1}s", ms as f64 / 1000.0)
+    }
+}
+
+fn count_part(p: &Paint, n: usize, text: &str, color: fn(&Paint, &str) -> String) -> String {
+    if n == 0 {
+        p.dim(text)
+    } else {
+        color(p, text)
+    }
+}
+
+fn severity_badge(p: &Paint, severity: Severity) -> String {
+    match severity {
+        Severity::Error => p.red(&format!("{:<7}", "error")),
+        Severity::Warning => p.yellow(&format!("{:<7}", "warning")),
+    }
+}
+
+fn severity_glyph(p: &Paint, severity: Severity) -> String {
+    match severity {
+        Severity::Error => p.red("✖"),
+        Severity::Warning => p.yellow("▲"),
+    }
+}
+
+fn paint_diff_line(p: &Paint, line: &str) -> String {
+    if line.starts_with("---") || line.starts_with("+++") || line.starts_with("@@") {
+        p.dim(line)
+    } else if line.starts_with('-') {
+        p.red(line)
+    } else if line.starts_with('+') {
+        p.green(line)
+    } else {
+        line.to_string()
+    }
+}
+
+/// Render the default human-readable report. `color` adds ANSI styles; the
+/// plain form stays stable for logs, tests, and piped output.
+pub fn render_text(report: &Report, color: bool) -> String {
+    use std::fmt::Write;
+
+    let p = Paint { on: color };
+    let mut out = String::new();
+
+    let _ = writeln!(
+        out,
+        "{} {} {} {}",
+        p.green("parrot"),
+        p.bold(&report.version),
+        p.dim("·"),
+        p.bold(&report.mode)
+    );
+    let _ = writeln!(out);
+    let _ = writeln!(out, "{} {}", p.label("repo"), report.repo);
+    let _ = writeln!(
+        out,
+        "{} {} scanned",
+        p.label("files"),
+        plural(report.files_scanned, "changed file")
+    );
+    let _ = writeln!(
+        out,
+        "{} {}",
+        p.label("time"),
+        format_duration(report.duration_ms)
+    );
+
+    // Static findings, grouped by file.
+    let errors = report
+        .static_findings
+        .iter()
+        .filter(|f| f.severity == Severity::Error)
+        .count();
+    let warnings = report.static_findings.len() - errors;
+    out.push('\n');
+    if report.static_findings.is_empty() {
+        let _ = writeln!(out, "{}", p.bold("Static findings"));
+        let _ = writeln!(out, "  {}", p.green("✓ none — no parroted-test findings"));
+    } else {
+        let mut counts = Vec::new();
+        if errors > 0 {
+            counts.push(p.red(&plural(errors, "error")));
+        }
+        if warnings > 0 {
+            counts.push(p.yellow(&plural(warnings, "warning")));
+        }
+        let _ = writeln!(
+            out,
+            "{}  {}",
+            p.bold("Static findings"),
+            p.dim(&format!("· {}", counts.join(" · ")))
+        );
+        let mut current_file = "";
+        for (i, finding) in report.static_findings.iter().enumerate() {
+            if finding.file != current_file {
+                if i > 0 {
+                    out.push('\n');
+                }
+                current_file = &finding.file;
+                let _ = writeln!(out, "  {}", p.bold(&finding.file));
+            }
+            let mut place = format!("line {}", finding.line);
+            if !finding.test.is_empty() {
+                let _ = write!(place, " · test: {}", finding.test);
+            }
+            let _ = writeln!(
+                out,
+                "    {} {}  {}  {}",
+                severity_glyph(&p, finding.severity),
+                severity_badge(&p, finding.severity),
+                p.cyan(&finding.rule),
+                place
+            );
+            let _ = writeln!(out, "      {}", finding.message);
+            if let Some(snippet) = &finding.snippet {
+                if !snippet.is_empty() {
+                    let _ = writeln!(out, "      {} {snippet}", p.dim("│"));
+                }
+            }
+            let _ = writeln!(out, "      {} {}", p.dim("hint"), finding.suggestion);
+        }
+    }
+
+    // Mutation results: show the counts and the survivors that need action.
+    out.push('\n');
     if report.static_only {
-        println!("mutation: skipped (--static-only)");
+        let _ = writeln!(out, "{}", p.bold("Mutation"));
+        let _ = writeln!(out, "  {}", p.dim("skipped (--static-only)"));
     } else if report.dry_run {
-        println!(
-            "mutation: {} mutant(s) planned (dry run)",
-            report.planned_mutants.len()
+        let _ = writeln!(
+            out,
+            "{}  {}",
+            p.bold("Mutation"),
+            p.dim(&format!(
+                "· {} planned (dry run)",
+                plural(report.planned_mutants.len(), "mutant")
+            ))
         );
         for m in &report.planned_mutants {
-            println!(
-                "  {} {}  {}:{}  {}()",
-                m.id,
-                m.operator.as_str(),
+            let _ = writeln!(
+                out,
+                "  {}  {}  {}:{}  in {}()",
+                p.cyan(&m.id),
+                p.bold(m.operator.as_str()),
                 m.file,
                 m.line,
                 m.function
             );
-            println!("    {}", m.description);
+            let _ = writeln!(out, "      {}", p.dim(&m.description));
         }
     } else if report.mutation.is_empty() {
         if report.mutants_generated > 0 {
-            println!("mutation: not run");
+            let _ = writeln!(out, "{}", p.bold("Mutation"));
+            let _ = writeln!(out, "  {}", p.dim("not run"));
         } else if report.summary.findings == 0 {
-            println!("mutation: no changed production operators to mutate");
+            let _ = writeln!(out, "{}", p.bold("Mutation"));
+            let _ = writeln!(
+                out,
+                "  {}",
+                p.dim("no changed production operators to mutate")
+            );
         }
     } else {
         for run in &report.mutation {
-            println!(
-                "mutation [{}]: baseline {} ({} tests, {}ms) — scope {}",
-                run.runner.as_str(),
-                if run.baseline.ok { "passed" } else { "FAILED" },
-                run.baseline.passed,
-                run.baseline.duration_ms,
-                run.scope.join(", ")
+            let _ = writeln!(
+                out,
+                "{}  {}",
+                p.bold("Mutation"),
+                p.dim(&format!("· {}", run.runner.as_str()))
             );
             if !run.baseline.ok {
-                println!("  command: {}", run.command);
-                if !run.baseline.output_tail.trim().is_empty() {
-                    println!(
-                        "  {}",
-                        run.baseline.output_tail.trim().lines().last().unwrap_or("")
-                    );
+                let _ = writeln!(
+                    out,
+                    "  {} {}",
+                    p.red("✖ baseline FAILED"),
+                    p.dim(&format!(
+                        "· {} tests · {}",
+                        run.baseline.passed,
+                        format_duration(run.baseline.duration_ms)
+                    ))
+                );
+                let _ = writeln!(out, "  {} {}", p.label("command"), run.command);
+                if let Some(last) = run.baseline.output_tail.trim().lines().last() {
+                    let _ = writeln!(out, "    {}", p.dim(last));
                 }
-                println!("  mutation aborted: fix the baseline test failure first");
+                let _ = writeln!(
+                    out,
+                    "    {}",
+                    p.yellow("mutation aborted: fix the baseline test failure first")
+                );
                 continue;
+            }
+            let baseline_info = format!(
+                "{} tests · {}",
+                run.baseline.passed,
+                format_duration(run.baseline.duration_ms)
+            );
+            let _ = writeln!(
+                out,
+                "  {} {} · {baseline_info}",
+                p.label("baseline"),
+                p.green("passed")
+            );
+            if !run.scope.is_empty() {
+                let _ = writeln!(out, "  {} {}", p.label("scope"), run.scope.join(", "));
             }
             let survivors: Vec<_> = run
                 .results
@@ -592,71 +787,347 @@ fn print_text(report: &Report) {
                     )
                 })
                 .count();
-            println!(
-                "  {} mutant(s): {} killed, {} survived, {} timed out, {} skipped",
-                run.results.len(),
-                killed,
-                survivors.len(),
-                timed_out,
-                skipped
+            let counts = [
+                count_part(&p, killed, &format!("{killed} killed"), Paint::green),
+                count_part(
+                    &p,
+                    survivors.len(),
+                    &format!("{} survived", survivors.len()),
+                    Paint::yellow,
+                ),
+                count_part(
+                    &p,
+                    timed_out,
+                    &format!("{timed_out} timed out"),
+                    Paint::yellow,
+                ),
+                count_part(&p, skipped, &format!("{skipped} skipped"), Paint::dim),
+            ];
+            let _ = writeln!(
+                out,
+                "  {} {}  {}",
+                p.label("outcome"),
+                plural(run.results.len(), "mutant"),
+                counts.join(" · ")
             );
             for result in survivors {
                 let m = &result.mutant;
-                println!();
-                println!(
-                    "  SURVIVED {}  {}:{}  in {}()",
-                    m.operator.as_str(),
+                out.push('\n');
+                let _ = writeln!(
+                    out,
+                    "  {} {}  {}  {}:{}  in {}()",
+                    p.yellow("✖"),
+                    p.yellow("SURVIVED"),
+                    p.cyan(m.operator.as_str()),
                     m.file,
                     m.line,
                     m.function
                 );
-                println!("    {}", m.description);
-                println!(
-                    "    hint: {}",
+                let _ = writeln!(out, "    {}", m.description);
+                let _ = writeln!(
+                    out,
+                    "    {}  {}",
+                    p.dim("hint"),
                     survivor_hint(m.operator, &result.passing_tests)
                 );
                 for line in m.diff().lines() {
-                    println!("    {line}");
+                    let _ = writeln!(out, "    {}", paint_diff_line(&p, line));
                 }
                 if result.passing_tests.is_empty() {
-                    println!("    passing tests: <none reported>");
+                    let _ = writeln!(out, "    {}  {}", p.dim("tests"), p.dim("<none reported>"));
                 } else {
                     // Hundreds of names bury the survivor itself; keep the
                     // output actionable and point at the full JSON instead.
                     let shown = result.passing_tests.len().min(5);
-                    println!(
-                        "    passing tests: {}{}",
-                        result.passing_tests[..shown].join(", "),
-                        if result.passing_tests.len() > shown {
-                            format!(
-                                " … and {} more (see --format json)",
-                                result.passing_tests.len() - shown
-                            )
-                        } else {
-                            String::new()
-                        }
-                    );
+                    let mut tests = result.passing_tests[..shown].join(", ");
+                    if result.passing_tests.len() > shown {
+                        tests.push_str(&format!(
+                            " … and {} more (see --format json)",
+                            result.passing_tests.len() - shown
+                        ));
+                    }
+                    let _ = writeln!(out, "    {}  {tests}", p.dim("tests"));
                 }
             }
         }
     }
-    println!();
-    println!(
-        "summary: {} finding(s), {} mutant(s) — {} killed, {} survived, {} timed out, {} skipped, {} cached, {}ms",
-        report.summary.findings,
-        report.summary.mutants,
-        report.summary.killed,
-        report.summary.survived,
-        report.summary.timed_out,
-        report.summary.skipped,
-        report.summary.cached,
-        report.duration_ms
-    );
+
+    // Closing summary.
+    out.push('\n');
     let suppressed = report.summary.suppressed_findings + report.summary.suppressed_survivors;
     if suppressed > 0 {
-        println!(
-            "suppressed by baseline/inline ignore: {} finding(s), {} survivor(s)",
-            report.summary.suppressed_findings, report.summary.suppressed_survivors
+        let _ = writeln!(
+            out,
+            "{} {} · {} (baseline/inline ignore)",
+            p.label("ignored"),
+            plural(report.summary.suppressed_findings, "finding"),
+            plural(report.summary.suppressed_survivors, "survivor")
         );
+    }
+    if report.summary.baseline_failed {
+        let _ = writeln!(
+            out,
+            "{} {}",
+            p.bold(&format!("{:<9}", "Result")),
+            p.red("baseline test run failed — mutation skipped")
+        );
+    } else if report.summary.findings == 0 && report.summary.survived == 0 {
+        let clean = if report.static_only || report.dry_run {
+            "clean — no findings"
+        } else {
+            "clean — no findings, no surviving mutants"
+        };
+        let _ = writeln!(
+            out,
+            "{} {}",
+            p.bold(&format!("{:<9}", "Result")),
+            p.green(clean)
+        );
+    } else {
+        let mut parts = Vec::new();
+        if errors > 0 {
+            parts.push(p.red(&plural(errors, "error")));
+        }
+        if warnings > 0 {
+            parts.push(p.yellow(&plural(warnings, "warning")));
+        }
+        if report.summary.survived > 0 {
+            parts.push(p.yellow(&plural(report.summary.survived, "surviving mutant")));
+        }
+        if report.summary.timed_out > 0 {
+            parts.push(p.yellow(&format!(
+                "{} timed out",
+                plural(report.summary.timed_out, "mutant")
+            )));
+        }
+        let _ = writeln!(
+            out,
+            "{} {}",
+            p.bold(&format!("{:<9}", "Result")),
+            parts.join(" · ")
+        );
+    }
+
+    out
+}
+
+fn print_text(report: &Report) {
+    print!("{}", render_text(report, Paint::detect().on));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runner::{BaselineReport, MutantResult, RunnerKind};
+    use std::path::PathBuf;
+
+    fn demo_report() -> Report {
+        let findings = vec![
+            Finding {
+                rule: "PAR001".into(),
+                severity: Severity::Error,
+                file: "tests/pricing.test.ts".into(),
+                line: 9,
+                test: "renders a receipt".into(),
+                message: "test calls applyDiscount() but never asserts".into(),
+                suggestion: "assert on the returned value".into(),
+                snippet: None,
+            },
+            Finding {
+                rule: "PAR004".into(),
+                severity: Severity::Warning,
+                file: "tests/pricing.test.ts".into(),
+                line: 18,
+                test: "applies a discount".into(),
+                message: "oracle mirrors the implementation of 'applyDiscount'".into(),
+                suggestion: "compare against an independent expected value".into(),
+                snippet: Some("expect(discount).toBe(price * 0.9);".into()),
+            },
+        ];
+        let killed = MutantResult {
+            mutant: Mutant {
+                id: "M001".into(),
+                file: "src/pricing.ts".into(),
+                path: PathBuf::from("src/pricing.ts"),
+                line: 12,
+                operator: Operator::Boundary,
+                function: "isFree".into(),
+                description: "boundary: >= becomes >".into(),
+                original: ">=".into(),
+                replacement: ">".into(),
+                start_byte: 0,
+                end_byte: 0,
+                line_text: "  return price >= 0;".into(),
+            },
+            status: MutantStatus::Killed,
+            duration_ms: 40,
+            passing_tests: vec![],
+            failing_tests: vec!["tests/pricing.test.ts > free at zero".into()],
+            output_tail: String::new(),
+            cached: false,
+            seq: 0,
+        };
+        let survived = MutantResult {
+            mutant: Mutant {
+                id: "M002".into(),
+                file: "src/pricing.ts".into(),
+                path: PathBuf::from("src/pricing.ts"),
+                line: 22,
+                operator: Operator::Arith,
+                function: "applyDiscount".into(),
+                description: "arithmetic: * becomes /".into(),
+                original: "*".into(),
+                replacement: "/".into(),
+                start_byte: 0,
+                end_byte: 0,
+                line_text: "  return price * discount;".into(),
+            },
+            status: MutantStatus::Survived,
+            duration_ms: 40,
+            passing_tests: vec!["tests/pricing.test.ts > keeps the discount bounded".into()],
+            failing_tests: vec![],
+            output_tail: String::new(),
+            cached: false,
+            seq: 1,
+        };
+        Report {
+            version: "1.0.0".into(),
+            mode: "working tree".into(),
+            repo: "/tmp/demo".into(),
+            duration_ms: 1250,
+            files_scanned: 2,
+            static_findings: findings,
+            mutation: vec![RunOutcome {
+                runner: RunnerKind::Vitest,
+                scope: vec!["tests/pricing.test.ts".into()],
+                command: "npx vitest run".into(),
+                baseline: BaselineReport {
+                    ok: true,
+                    duration_ms: 640,
+                    passed: 12,
+                    failing: 0,
+                    command: "npx vitest run".into(),
+                    output_tail: String::new(),
+                },
+                results: vec![killed, survived],
+            }],
+            mutants_generated: 2,
+            dry_run: false,
+            static_only: false,
+            planned_mutants: vec![],
+            fail_on: FailOn::Findings,
+            summary: Summary {
+                findings: 2,
+                by_rule: BTreeMap::new(),
+                mutants: 2,
+                killed: 1,
+                survived: 1,
+                timed_out: 0,
+                skipped: 0,
+                baseline_failed: false,
+                suppressed_findings: 0,
+                suppressed_survivors: 0,
+                cached: 0,
+            },
+        }
+    }
+
+    #[test]
+    fn plain_text_groups_findings_by_file_and_lists_only_survivors() {
+        let out = render_text(&demo_report(), false);
+        assert!(
+            out.contains("Static findings  · 1 error · 1 warning"),
+            "{out}"
+        );
+        // One file heading for two findings in the same file.
+        let headings = out
+            .lines()
+            .filter(|line| *line == "  tests/pricing.test.ts")
+            .count();
+        assert_eq!(headings, 1, "{out}");
+        assert!(
+            out.contains("✖ error    PAR001  line 9 · test: renders a receipt"),
+            "{out}"
+        );
+        assert!(
+            out.contains("▲ warning  PAR004  line 18 · test: applies a discount"),
+            "{out}"
+        );
+        assert!(
+            out.contains("outcome   2 mutants  1 killed · 1 survived · 0 timed out · 0 skipped"),
+            "{out}"
+        );
+        // Killed mutants stay out of the detail blocks.
+        assert!(!out.contains("MUT_BOUNDARY"), "{out}");
+        assert!(out.contains("SURVIVED  MUT_ARITH"), "{out}");
+        assert!(out.contains("-  return price * discount;"), "{out}");
+        assert!(out.contains("+  return price / discount;"), "{out}");
+        assert!(
+            out.contains("Result    1 error · 1 warning · 1 surviving mutant"),
+            "{out}"
+        );
+        assert!(
+            !out.contains('\x1b'),
+            "plain output must not contain ANSI codes"
+        );
+    }
+
+    #[test]
+    fn colored_text_matches_plain_text() {
+        let report = demo_report();
+        let plain = render_text(&report, false);
+        let colored = render_text(&report, true);
+        assert!(colored.contains("\x1b[1;31m"), "{colored}");
+        let stripped = strip_ansi(&colored);
+        assert_eq!(stripped, plain);
+    }
+
+    #[test]
+    fn clean_report_has_a_short_result_line() {
+        let mut report = demo_report();
+        report.static_findings.clear();
+        report.mutation.clear();
+        report.summary.findings = 0;
+        report.summary.mutants = 0;
+        report.summary.killed = 0;
+        report.summary.survived = 0;
+        report.mutants_generated = 0;
+        let out = render_text(&report, false);
+        assert!(out.contains("✓ none"), "{out}");
+        assert!(
+            out.contains("Result    clean — no findings, no surviving mutants"),
+            "{out}"
+        );
+        assert!(
+            out.contains("no changed production operators to mutate"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn output_has_no_color_when_ansi_is_stripped() {
+        let report = demo_report();
+        assert_eq!(
+            strip_ansi(&render_text(&report, true)),
+            render_text(&report, false)
+        );
+    }
+
+    fn strip_ansi(text: &str) -> String {
+        let mut out = String::new();
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' && chars.peek() == Some(&'[') {
+                chars.next();
+                for ch in chars.by_ref() {
+                    if ch.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            } else {
+                out.push(c);
+            }
+        }
+        out
     }
 }

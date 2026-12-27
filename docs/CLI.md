@@ -33,6 +33,7 @@ the same options.
 | `--jobs <N>` | CPUs, ≤4 | Parallel workers for JS/Python. Rust always runs serially. |
 | `--dry-run` | off | Print the capped mutant plan and run nothing. |
 | `--quiet` | off | Suppress progress on stderr. JSON and SARIF always imply quiet. |
+| `--tui` | off | Browse the results in an interactive terminal view after the run. Text format only. Falls back to plain text when stdout is not a terminal. See [Interactive view](#interactive-view-tui). |
 | `--report-only` | off | Always exit `0` when the run completes, even with findings or survivors. Errors still exit `2`. |
 | `--no-cache` | off | Ignore and do not write the incremental mutation cache. |
 | `--no-test-selection` | off | Do not narrow the scope to tests that call changed functions. |
@@ -66,6 +67,9 @@ Working-tree mode includes untracked files.
 ```sh
 # Fast local gate before committing
 parrot check --static-only
+
+# Browse the results interactively
+parrot --tui
 
 # Full audit of a feature branch, JSON for an artifact
 parrot diff origin/main...HEAD --format json > parrot.json
@@ -255,7 +259,7 @@ In a dry run, `planned_mutants` contains the plan and `mutation` is empty.
 
 | Format | Use | Notes |
 |---|---|---|
-| `text` | Humans in a terminal. | Default. |
+| `text` | Humans in a terminal. | Default. Grouped by file with colored counts on a terminal; plain when piped. |
 | `json` | CI artifacts and scripts. | One report on stdout; progress stays on stderr. |
 | `sarif` | GitHub code scanning, SARIF viewers. | SARIF 2.1.0. Rules `PAR001`-`PAR011` plus `PAR-MUT` for surviving mutants. Stable `partialFingerprints.parrotFingerprint` for alert dedupe. |
 | `github` | Inline annotations on a GitHub Actions step. | Workflow commands: `::error file=...,line=...,title=...::message` and `::warning`, plus a final `::notice` summary. |
@@ -263,6 +267,31 @@ In a dry run, `planned_mutants` contains the plan and `mutation` is empty.
 
 All formats are written to stdout. Findings or survivors still set the exit
 code unless `--report-only` is passed.
+
+### Interactive view (`--tui`)
+
+`parrot --tui` runs the audit, then opens a full-screen, read-only browser
+for the results. It works with `--static-only`, `--dry-run`, and normal runs.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓`, `k` / `j` | Move through the list. |
+| `g` / `G`, `Home` / `End` | Jump to the first or last item. |
+| `PgUp` / `PgDn` | Scroll the details pane. |
+| `Tab` / `Shift-Tab`, `←` / `→` | Next or previous tab. |
+| `1` / `2` / `3` | Findings, survivors, all mutants. |
+| `y` | Copy the details to the clipboard (OSC 52). |
+| `?` | Show or close the help overlay. |
+| `q` / `Esc` / `Ctrl-C` | Quit. |
+
+Tabs cover static findings, surviving mutants, and every mutant with its
+status. The details pane shows the message, hint, source snippet, full diff,
+and the passing or failing tests for the selected item. Mouse capture stays
+off, so you can still select text as usual.
+
+`--tui` needs `--format text` and an interactive terminal. In a pipe or CI it
+prints the plain text report instead. The exit code is the same as a normal
+run, also after you quit.
 
 ## CI integration
 

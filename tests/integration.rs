@@ -793,3 +793,29 @@ fn diff_without_changes_is_clean() {
     assert_eq!(v["summary"]["findings"], 0);
     assert_eq!(v["files_scanned"], 0);
 }
+
+#[test]
+fn text_report_is_grouped_and_tui_falls_back_without_a_terminal() {
+    let repo = Repo::staged("typescript", true);
+
+    let text = repo.run(&["diff", "HEAD~1..HEAD", "--static-only"]);
+    assert_eq!(text.status.code(), Some(1));
+    let out = String::from_utf8_lossy(&text.stdout);
+    assert!(out.contains("Static findings"), "{out}");
+    assert!(out.contains("Result"), "{out}");
+    assert!(out.contains("skipped (--static-only)"), "{out}");
+    // Piped output stays plain: no ANSI color codes.
+    assert!(!out.contains('\x1b'), "{out:?}");
+
+    // --tui without a terminal falls back to the plain text report.
+    let tui = repo.run(&["diff", "HEAD~1..HEAD", "--static-only", "--tui"]);
+    assert_eq!(tui.status.code(), Some(1));
+    let tui_out = String::from_utf8_lossy(&tui.stdout);
+    assert!(tui_out.contains("Static findings"), "{tui_out}");
+    let err = String::from_utf8_lossy(&tui.stderr);
+    assert!(err.contains("--tui needs an interactive terminal"), "{err}");
+
+    // --tui is a text-only view; machine formats are rejected.
+    let bad = repo.run(&["diff", "HEAD~1..HEAD", "--tui", "--format", "json"]);
+    assert_eq!(bad.status.code(), Some(2));
+}

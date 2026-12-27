@@ -21,8 +21,20 @@
 <p>All notable changes to this project are documented in this file.
 The format follows <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>
 and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
-<h2 id="100-2026-12-27">[1.0.0] - 2026-12-27</h2>
+<h2 id="unreleased">[Unreleased]</h2>
 <h3 id="added">Added</h3>
+<ul>
+<li>Interactive terminal view: <code>parrot --tui</code> opens the results in a two-pane
+  browser built on <code>ratatui</code>. It has tabs for findings, survivors, and all
+  mutants, a scrollable detail pane with the full diff and test names, a <code>?</code>
+  help overlay, and <code>y</code> to copy the details over OSC 52. It falls back to
+  plain text output when stdout is not a terminal.</li>
+<li>Default text output groups findings by file, adds colored severity badges,
+  counts, and diff lines when stdout is a terminal (plain when piped or when
+  <code>NO_COLOR</code> is set), and ends with a one-line <code>Result</code> summary.</li>
+</ul>
+<h2 id="100-2026-12-27">[1.0.0] - 2026-12-27</h2>
+<h3 id="added_1">Added</h3>
 <ul>
 <li>Static documentation site generated from the Markdown sources by
   <code>scripts/build_docs_site.py</code> into <code>docs/site/</code> (14 pages with shared
@@ -49,7 +61,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   survivors when the neutral value was already <code>None</code>.</li>
 </ul>
 <h2 id="070-2026-12-26">[0.7.0] - 2026-12-26</h2>
-<h3 id="added_1">Added</h3>
+<h3 id="added_2">Added</h3>
 <ul>
 <li>Real-world evaluation harness <code>scripts/evaluate_prs.py</code>, raw results and
   per-finding triage in <code>studies/real_pr_eval/</code>, and <code>docs/EVALUATION.md</code>:
@@ -82,7 +94,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   Windows.</li>
 </ul>
 <h2 id="060-2026-12-26">[0.6.0] - 2026-12-26</h2>
-<h3 id="added_2">Added</h3>
+<h3 id="added_3">Added</h3>
 <ul>
 <li><code>parrot install-agent [--tool claude|codex|cursor|all]</code>: writes a Parrot
   skill file for Claude Code, Codex, and Cursor, a Claude Code <code>Stop</code> hook that
@@ -97,7 +109,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li><code>docs/AGENTS.md</code> with the agent workflow and manual setup.</li>
 </ul>
 <h2 id="050-2026-12-26">[0.5.0] - 2026-12-26</h2>
-<h3 id="added_3">Added</h3>
+<h3 id="added_4">Added</h3>
 <ul>
 <li>Incremental mutation cache in <code>.parrot/cache.json</code>: results are keyed by
   language, file, byte range, operator, replacement, source hash, and test
@@ -115,7 +127,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li>Jest fixture and end-to-end integration test; <code>summary.cached</code> in JSON.</li>
 </ul>
 <h2 id="040-2026-12-26">[0.4.0] - 2026-12-26</h2>
-<h3 id="added_4">Added</h3>
+<h3 id="added_5">Added</h3>
 <ul>
 <li><code>PAR006</code> (error): tautological assertions that can never fail, such as
   <code>expect(x).toBe(x)</code>, <code>expect(true).toBe(true)</code>, <code>assert x == x</code>,
@@ -135,7 +147,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li>SARIF rule metadata for all new rules.</li>
 </ul>
 <h2 id="030-2026-12-26">[0.3.0] - 2026-12-26</h2>
-<h3 id="added_5">Added</h3>
+<h3 id="added_6">Added</h3>
 <ul>
 <li>Optional <code>.parrot.toml</code> config: per-rule <code>off</code>/<code>warning</code>/<code>error</code>, <code>ignore_paths</code>,
   <code>ignore_tests</code>, extra <code>assertion_helpers</code>, <code>max_mutants</code>,
@@ -155,7 +167,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   it, not just any <code>.snap</code> file in the repository.</li>
 </ul>
 <h2 id="020-2026-12-26">[0.2.0] - 2026-12-26</h2>
-<h3 id="added_6">Added</h3>
+<h3 id="added_7">Added</h3>
 <ul>
 <li>Report formats <code>--format sarif</code>, <code>--format github</code>, and <code>--format markdown</code>.
   SARIF includes rule metadata, snippets, and stable fingerprints so alerts

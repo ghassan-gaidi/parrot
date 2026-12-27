@@ -38,16 +38,35 @@ file is needed to start.</p>
 <li><strong>Show the evidence.</strong> Each finding and survivor shows the file, line, test,
   and a diff of the change.</li>
 </ul>
-<pre><code class="language-text">static: 1 finding(s)
-  PAR004 warning tests/pricing.test.ts:18  applies a discount
-    oracle mirrors the implementation of 'applyDiscount'
+<pre><code class="language-text">parrot 1.0.0 · working tree
 
-mutation [vitest]: baseline passed (12 tests, 640ms)
-  4 mutant(s): 3 killed, 1 survived
+repo      /home/dev/shop
+files     3 changed files scanned
+time      1.4s
 
-  SURVIVED MUT_ARITH  src/pricing.ts:22  in applyDiscount()
+Static findings  · 1 warning
+  tests/pricing.test.ts
+    ▲ warning  PAR004  line 18 · test: applies a discount
+      oracle mirrors the implementation of 'applyDiscount'
+      │ expect(discount).toBe(price * 0.9);
+      hint compare against an independent expected value
+
+Mutation  · vitest
+  baseline  passed · 12 tests · 640ms
+  scope     tests/pricing.test.ts
+  outcome   4 mutants  3 killed · 1 survived · 0 timed out · 0 skipped
+
+  ✖ SURVIVED  MUT_ARITH  src/pricing.ts:22  in applyDiscount()
     arithmetic: * becomes /
-    passing tests: tests/pricing.test.ts &gt; keeps the discount bounded
+    hint  no test pins the numeric result of this computation
+    --- a/src/pricing.ts
+    +++ b/src/pricing.ts
+    @@ line 22 @@
+    -    return price * discount;
+    +    return price / discount;
+    tests  tests/pricing.test.ts &gt; keeps the discount bounded
+
+Result    1 warning · 1 surviving mutant
 </code></pre>
 <h2 id="install">Install</h2>
 <p>Requires Git and your project's test runner. The binary has no runtime
@@ -69,11 +88,14 @@ with SHA-256 checksums.</p>
 <pre><code class="language-sh">cd /path/to/your/project
 
 parrot                              # working tree vs HEAD
+parrot --tui                        # browse the results in the terminal
 parrot check --static-only          # static checks only, no test runs
 parrot diff main..HEAD --dry-run    # inspect the mutant plan
 parrot diff main..HEAD --fail-on-survivors
 </code></pre>
-<p>Parrot writes reports to the terminal by default. Use <code>--format json</code>,
+<p>Parrot writes a grouped, colored report to the terminal by default (plain
+when piped). Add <code>--tui</code> to browse findings, survivors, and mutants in a
+full-screen view with a <code>?</code> help overlay. Use <code>--format json</code>,
 <code>--format sarif</code>, <code>--format markdown</code>, or <code>--format github</code> for CI.</p>
 <h2 id="works-with-your-stack">Works with your stack</h2>
 <div class="table-wrap"><table>
@@ -171,6 +193,10 @@ line above it. To accept old findings in bulk, run
 <tr>
 <td><code>parrot install-agent</code></td>
 <td>Write agent skill files and a Stop hook.</td>
+</tr>
+<tr>
+<td><code>--tui</code></td>
+<td>Browse findings, survivors, and mutants in an interactive terminal view.</td>
 </tr>
 <tr>
 <td><code>--dry-run</code></td>

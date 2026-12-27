@@ -23,16 +23,35 @@ file is needed to start.
   and a diff of the change.
 
 ```text
-static: 1 finding(s)
-  PAR004 warning tests/pricing.test.ts:18  applies a discount
-    oracle mirrors the implementation of 'applyDiscount'
+parrot 1.0.0 · working tree
 
-mutation [vitest]: baseline passed (12 tests, 640ms)
-  4 mutant(s): 3 killed, 1 survived
+repo      /home/dev/shop
+files     3 changed files scanned
+time      1.4s
 
-  SURVIVED MUT_ARITH  src/pricing.ts:22  in applyDiscount()
+Static findings  · 1 warning
+  tests/pricing.test.ts
+    ▲ warning  PAR004  line 18 · test: applies a discount
+      oracle mirrors the implementation of 'applyDiscount'
+      │ expect(discount).toBe(price * 0.9);
+      hint compare against an independent expected value
+
+Mutation  · vitest
+  baseline  passed · 12 tests · 640ms
+  scope     tests/pricing.test.ts
+  outcome   4 mutants  3 killed · 1 survived · 0 timed out · 0 skipped
+
+  ✖ SURVIVED  MUT_ARITH  src/pricing.ts:22  in applyDiscount()
     arithmetic: * becomes /
-    passing tests: tests/pricing.test.ts > keeps the discount bounded
+    hint  no test pins the numeric result of this computation
+    --- a/src/pricing.ts
+    +++ b/src/pricing.ts
+    @@ line 22 @@
+    -    return price * discount;
+    +    return price / discount;
+    tests  tests/pricing.test.ts > keeps the discount bounded
+
+Result    1 warning · 1 surviving mutant
 ```
 
 ## Install
@@ -62,12 +81,15 @@ with SHA-256 checksums.
 cd /path/to/your/project
 
 parrot                              # working tree vs HEAD
+parrot --tui                        # browse the results in the terminal
 parrot check --static-only          # static checks only, no test runs
 parrot diff main..HEAD --dry-run    # inspect the mutant plan
 parrot diff main..HEAD --fail-on-survivors
 ```
 
-Parrot writes reports to the terminal by default. Use `--format json`,
+Parrot writes a grouped, colored report to the terminal by default (plain
+when piped). Add `--tui` to browse findings, survivors, and mutants in a
+full-screen view with a `?` help overlay. Use `--format json`,
 `--format sarif`, `--format markdown`, or `--format github` for CI.
 
 ## Works with your stack
@@ -149,6 +171,7 @@ line above it. To accept old findings in bulk, run
 | `parrot diff [RANGE]` | Audit a branch, commit, or range. |
 | `parrot check [RANGE]` | Alias for `diff`; add `--static-only` for static checks only. |
 | `parrot install-agent` | Write agent skill files and a Stop hook. |
+| `--tui` | Browse findings, survivors, and mutants in an interactive terminal view. |
 | `--dry-run` | Print the mutant plan and run nothing. |
 | `--max-mutants N` | Cap mutation work. Default: `25`; `0` disables it. |
 | `--fail-on <policy>` | Exit `1` on `none`, `errors`, `findings` (default), or `survivors`. |
