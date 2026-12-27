@@ -4,10 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Real-world PR evaluation - Parrot</title>
+<meta name="description" content="Parrot documentation: test audit and diff-scoped mutation testing for TypeScript, Python, and Rust.">
+<meta name="theme-color" content="#047857">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23047857'/%3E%3Cpath d='M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8' fill='none' stroke='white' stroke-width='2.1' stroke-linecap='round'/%3E%3Ccircle cx='10' cy='19.5' r='1.7' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html" class="active">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<a class="skip" href="#content">Skip to content</a>
+<div class="scrim" data-close-nav></div>
+<div class="layout">
+<aside class="sidebar" id="sidebar"><div class="sidebar-head"><a class="brand" href="index.html"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#047857"/><path d="M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="19.5" r="1.7" fill="#fff"/></svg><span>Parrot</span></a><p class="tagline">Audit tests. Break the change.<br>Show the evidence.</p></div><nav class="nav" aria-label="Documentation"><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html" class="active" aria-current="page">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div></nav><div class="sidebar-foot"><a href="https://github.com/ghassan-gaidi/parrot">GitHub</a><a href="https://crates.io/crates/parrot-audit">crates.io</a><a href="index.html#quick-start">Quick start</a></div></aside>
+<div class="content">
+<header class="topbar"><button class="menu-btn" type="button" data-menu aria-label="Open navigation"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Menu</button><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Docs</a><span class="sep">/</span><span class="current">Evidence / Real-world PR evaluation</span></nav><div class="topbar-right"><a class="repo-link" href="https://github.com/ghassan-gaidi/parrot">ghassan-gaidi/parrot</a><span class="version">v1.0.0</span></div></header>
+<main id="content">
 <h1 id="real-world-pr-evaluation">Real-world PR evaluation</h1>
 <p>This is the trust-gate evaluation for the 1.0.0 release: Parrot's static audit
 run on merged pull requests from public repositories, with every finding
@@ -26,7 +35,7 @@ keeps those that touch at least one test file and at least one supported source
 file, checks out the PR's merge base and head in a shallow clone, and runs:</p>
 <pre><code class="language-sh">parrot diff BASE..HEAD --static-only --format json
 </code></pre>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Language</th>
@@ -61,14 +70,14 @@ file, checks out the PR's merge base and head in a shallow clone, and runs:</p>
 <td style="text-align: right;"><strong>26</strong></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Four PRs per repository are selected from recent merged PRs that touch tests,
 ordered by GitHub's "recently updated" search. Merge dates span 2019-2026; one
 old PR (<code>encode/httpx#1</code>, the 2019 initial import) appears because it was
 updated recently. Each PR's diff range matched the PR's changed files
 (<code>range_files_match: true</code> for all 60).</p>
 <h2 id="results-after-triage">Results after triage</h2>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Rule</th>
@@ -115,7 +124,7 @@ updated recently. Each PR's diff range matched the PR's changed files
 <td style="text-align: right;"><strong>7.7%</strong></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <ul>
 <li><strong>Finding-level false-positive rate: 2/26 = 7.7%</strong> (precision 92.3%).</li>
 <li><strong>PR-level:</strong> 50 of 60 PRs (83%) produced no findings. 10 PRs produced at
@@ -210,7 +219,7 @@ were measured with:</p>
 <li><code>triage.json</code> - the hand verdict and reason for every survivor.</li>
 </ul>
 <h3 id="mutation-mode-results">Mutation-mode results</h3>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Language</th>
@@ -255,7 +264,7 @@ were measured with:</p>
 <td style="text-align: right;"><strong>17</strong></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>All runs finished with <code>0</code> timed out and <code>0</code> skipped, using the default timeout
 multiplier (<code>3</code>). Wall time per PR with mutants ranged from 9 s to 81 s on a
 2-vCPU machine (median 34 s); most of that time is the first cold build or
@@ -266,7 +275,7 @@ with <code>0</code> mutants.</p>
 <h3 id="survivor-triage">Survivor triage</h3>
 <p>Each of the 17 survivors was applied to its PR head checkout and the
 repository's full test suite was run:</p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Verdict</th>
@@ -296,7 +305,7 @@ repository's full test suite was run:</p>
 <td style="text-align: right;"></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <ul>
 <li><strong>Real gaps (7):</strong> one in <code>rust-lang/log#727</code> (<code>into_kvs</code> returning <code>None</code>
   instead of <code>Some(self)</code> drops structured key-values) and six in
@@ -377,6 +386,39 @@ python3 scripts/triage_survivors.py \
   --results studies/real_pr_mutation/results.json \
   --out studies/real_pr_mutation/full_suite.json
 </code></pre>
-<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+<footer class="site-footer"><span>Parrot docs &middot; MIT License &middot; <a href="https://github.com/ghassan-gaidi/parrot">source</a></span><a href="https://github.com/ghassan-gaidi/parrot/edit/main/docs/EVALUATION.md">Edit this page on GitHub</a></footer>
+</main>
+</div>
+</div>
+<script>
+(function () {
+  var body = document.body;
+  var toggle = document.querySelector('[data-menu]');
+  var scrim = document.querySelector('[data-close-nav]');
+  function setNav(open) { body.classList.toggle('nav-open', open); }
+  if (toggle) toggle.addEventListener('click', function () { setNav(!body.classList.contains('nav-open')); });
+  if (scrim) scrim.addEventListener('click', function () { setNav(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setNav(false); });
+  document.querySelectorAll('.sidebar a').forEach(function (a) {
+    a.addEventListener('click', function () { setNav(false); });
+  });
+  document.querySelectorAll('main pre').forEach(function (pre) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', function () {
+      var code = pre.querySelector('code');
+      var text = code ? code.innerText : pre.innerText;
+      if (!navigator.clipboard) { btn.textContent = 'Unavailable'; return; }
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
+      }, function () { btn.textContent = 'Failed'; });
+    });
+    pre.appendChild(btn);
+  });
+})();
+</script>
 </body>
 </html>

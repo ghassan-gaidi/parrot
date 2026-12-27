@@ -4,10 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seeded-corpus study: measured precision and recall - Parrot</title>
+<meta name="description" content="Parrot documentation: test audit and diff-scoped mutation testing for TypeScript, Python, and Rust.">
+<meta name="theme-color" content="#047857">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23047857'/%3E%3Cpath d='M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8' fill='none' stroke='white' stroke-width='2.1' stroke-linecap='round'/%3E%3Ccircle cx='10' cy='19.5' r='1.7' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html" class="active">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<a class="skip" href="#content">Skip to content</a>
+<div class="scrim" data-close-nav></div>
+<div class="layout">
+<aside class="sidebar" id="sidebar"><div class="sidebar-head"><a class="brand" href="index.html"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#047857"/><path d="M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="19.5" r="1.7" fill="#fff"/></svg><span>Parrot</span></a><p class="tagline">Audit tests. Break the change.<br>Show the evidence.</p></div><nav class="nav" aria-label="Documentation"><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html" class="active" aria-current="page">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div></nav><div class="sidebar-foot"><a href="https://github.com/ghassan-gaidi/parrot">GitHub</a><a href="https://crates.io/crates/parrot-audit">crates.io</a><a href="index.html#quick-start">Quick start</a></div></aside>
+<div class="content">
+<header class="topbar"><button class="menu-btn" type="button" data-menu aria-label="Open navigation"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Menu</button><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Docs</a><span class="sep">/</span><span class="current">Evidence / Seeded-corpus study: measured precision and recall</span></nav><div class="topbar-right"><a class="repo-link" href="https://github.com/ghassan-gaidi/parrot">ghassan-gaidi/parrot</a><span class="version">v1.0.0</span></div></header>
+<main id="content">
 <h1 id="seeded-corpus-study-measured-precision-and-recall">Seeded-corpus study: measured precision and recall</h1>
 <p>Run on <strong>2026-12-01</strong> with Parrot <strong>0.1.0</strong> against three repositories Parrot had
 never been pointed at before. Unlike the two case studies, every expected result
@@ -26,7 +35,7 @@ measurable questions:</p>
 </ol>
 <h2 id="targets">Targets</h2>
 <p>All three were unseen by the tool; none appears in the earlier case studies.</p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Repository</th>
@@ -59,9 +68,9 @@ measurable questions:</p>
 <td>TypeScript / <code>vitest</code></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Pinned base revisions:</p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Repository</th>
@@ -94,7 +103,7 @@ measurable questions:</p>
 <td><code>ef92390</code></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h2 id="corpus-design">Corpus design</h2>
 <p>The seed files are committed under <a href="https://github.com/ghassan-gaidi/parrot/tree/main/studies/seeded_corpus"><code>studies/seeded_corpus/</code></a>.</p>
 <h3 id="static-corpus">Static corpus</h3>
@@ -108,7 +117,7 @@ test file containing two labelled groups:</p>
 </ul>
 <p>The static corpus is never executed (<code>--static-only</code>), but it is valid code that
 parses in its language. Counts:</p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Repository</th>
@@ -143,7 +152,7 @@ parses in its language. Counts:</p>
 <td>PAR001–PAR005</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Strong controls included:</p>
 <ul>
 <li>equality against an independent literal;</li>
@@ -173,7 +182,7 @@ weak positivity assertion (<code>tier(120) &gt; 0</code>), and one call with no 
 the ground truth: a mutant the exhaustive suite kills is a real behavioral
 change and therefore a real gap when the partial suite misses it.</p>
 <p>Hand-enumerated known-bad mutation classes, identical in all three languages:</p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Class</th>
@@ -206,11 +215,11 @@ change and therefore a real gap when the partial suite misses it.</p>
 <td style="text-align: right;"><strong>13</strong></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h2 id="static-results">Static results</h2>
 <pre><code class="language-sh">parrot diff &lt;base&gt;..seed-static --static-only --format json
 </code></pre>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Repository</th>
@@ -260,7 +269,7 @@ change and therefore a real gap when the partial suite misses it.</p>
 <td style="text-align: right;">—</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <ul>
 <li><strong>Recall: 25/25 = 100%</strong></li>
 <li><strong>Precision: 25/25 = 100%</strong> (no strong control was flagged)</li>
@@ -280,7 +289,7 @@ was enough to add 7.4 points of noise on a corpus this small.</p>
 <pre><code class="language-sh">parrot diff &lt;base&gt;..seed-partial --max-mutants 100 --timeout-multiplier 5
 parrot diff &lt;base&gt;..seed-exhaustive --max-mutants 100 --timeout-multiplier 5
 </code></pre>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Repository</th>
@@ -335,7 +344,7 @@ parrot diff &lt;base&gt;..seed-exhaustive --max-mutants 100 --timeout-multiplier
 <td style="text-align: right;"><strong>0</strong></td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <ul>
 <li><strong>Generator coverage: 13/13 hand-listed classes in every repository</strong> (39/39).</li>
 <li><strong>Survivor precision: 15/15 = 100%</strong> — every reported survivor is killed by the
@@ -346,7 +355,7 @@ parrot diff &lt;base&gt;..seed-exhaustive --max-mutants 100 --timeout-multiplier
   the exhaustive suite failed to kill.</li>
 </ul>
 <p>Mutation wall time for 13 mutants, warm caches:</p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Repository</th>
@@ -371,7 +380,7 @@ parrot diff &lt;base&gt;..seed-exhaustive --max-mutants 100 --timeout-multiplier
 <td style="text-align: right;">5.84 s</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Gap recall is partly tautological: Parrot decides “survived” by running the
 suite, so a correct runner will by construction report every missed mutant. The
 value of the check is that it validates status parsing and isolation
@@ -463,6 +472,39 @@ one directory per repository. To recreate a run:</p>
 </ol>
 <p>Environment: Linux 7.3.0 x86_64, 8 CPUs, Rust 1.99.0, Python 3.13.14
 (uv 0.13.9), Node 22.22.3, pnpm 12.8.1, Parrot 0.1.0 release build.</p>
-<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+<footer class="site-footer"><span>Parrot docs &middot; MIT License &middot; <a href="https://github.com/ghassan-gaidi/parrot">source</a></span><a href="https://github.com/ghassan-gaidi/parrot/edit/main/docs/SEEDED_STUDY.md">Edit this page on GitHub</a></footer>
+</main>
+</div>
+</div>
+<script>
+(function () {
+  var body = document.body;
+  var toggle = document.querySelector('[data-menu]');
+  var scrim = document.querySelector('[data-close-nav]');
+  function setNav(open) { body.classList.toggle('nav-open', open); }
+  if (toggle) toggle.addEventListener('click', function () { setNav(!body.classList.contains('nav-open')); });
+  if (scrim) scrim.addEventListener('click', function () { setNav(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setNav(false); });
+  document.querySelectorAll('.sidebar a').forEach(function (a) {
+    a.addEventListener('click', function () { setNav(false); });
+  });
+  document.querySelectorAll('main pre').forEach(function (pre) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', function () {
+      var code = pre.querySelector('code');
+      var text = code ? code.innerText : pre.innerText;
+      if (!navigator.clipboard) { btn.textContent = 'Unavailable'; return; }
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
+      }, function () { btn.textContent = 'Failed'; });
+    });
+    pre.appendChild(btn);
+  });
+})();
+</script>
 </body>
 </html>

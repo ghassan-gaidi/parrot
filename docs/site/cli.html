@@ -4,17 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CLI reference - Parrot</title>
+<meta name="description" content="Parrot documentation: test audit and diff-scoped mutation testing for TypeScript, Python, and Rust.">
+<meta name="theme-color" content="#047857">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23047857'/%3E%3Cpath d='M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8' fill='none' stroke='white' stroke-width='2.1' stroke-linecap='round'/%3E%3Ccircle cx='10' cy='19.5' r='1.7' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html" class="active">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<a class="skip" href="#content">Skip to content</a>
+<div class="scrim" data-close-nav></div>
+<div class="layout">
+<aside class="sidebar" id="sidebar"><div class="sidebar-head"><a class="brand" href="index.html"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#047857"/><path d="M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="19.5" r="1.7" fill="#fff"/></svg><span>Parrot</span></a><p class="tagline">Audit tests. Break the change.<br>Show the evidence.</p></div><nav class="nav" aria-label="Documentation"><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html" class="active" aria-current="page">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div></nav><div class="sidebar-foot"><a href="https://github.com/ghassan-gaidi/parrot">GitHub</a><a href="https://crates.io/crates/parrot-audit">crates.io</a><a href="index.html#quick-start">Quick start</a></div></aside>
+<div class="content">
+<header class="topbar"><button class="menu-btn" type="button" data-menu aria-label="Open navigation"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Menu</button><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Docs</a><span class="sep">/</span><span class="current">Guides / CLI reference</span></nav><div class="topbar-right"><a class="repo-link" href="https://github.com/ghassan-gaidi/parrot">ghassan-gaidi/parrot</a><span class="version">v1.0.0</span></div></header>
+<main id="content">
 <h1 id="cli-reference">CLI reference</h1>
 <pre><code class="language-text">parrot [OPTIONS] [COMMAND] [RANGE]
 </code></pre>
 <p><code>parrot</code> with no subcommand audits the working tree. <code>diff</code> and <code>check</code> accept
 the same options.</p>
 <h2 id="commands">Commands</h2>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Command</th>
@@ -43,9 +52,9 @@ the same options.</p>
 <td>Show help.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h2 id="options">Options</h2>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Option</th>
@@ -130,13 +139,13 @@ the same options.</p>
 <td>Do not narrow the scope to tests that call changed functions.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Options are global, so they work before or after the subcommand:</p>
 <pre><code class="language-sh">parrot --static-only diff main..HEAD
 parrot diff main..HEAD --format json
 </code></pre>
 <h2 id="ranges">Ranges</h2>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Invocation</th>
@@ -166,7 +175,7 @@ parrot diff main..HEAD --format json
 <td>Right side (<code>feature</code>) snapshot</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>In range mode, changed files are read from the right-hand revision, that revision
 is materialized with <code>git archive</code>, and gitignored local paths (dependencies,
 build outputs, and similar) are overlaid from the working tree. Dirty tracked
@@ -190,7 +199,7 @@ parrot diff origin/main...HEAD --fail-on-survivors
 parrot diff main..HEAD --max-mutants 10 --timeout-multiplier 5
 </code></pre>
 <h2 id="exit-codes">Exit codes</h2>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Code</th>
@@ -219,9 +228,9 @@ parrot diff main..HEAD --max-mutants 10 --timeout-multiplier 5
 <td>Interrupted.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <h3 id="-fail-on-policy"><code>--fail-on</code> policy</h3>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Policy</th>
@@ -246,7 +255,7 @@ parrot diff main..HEAD --max-mutants 10 --timeout-multiplier 5
 <td>Any static finding is reported, or at least one mutant survives. <code>--fail-on-survivors</code> selects this policy.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>A red baseline (exit <code>3</code>) and internal errors (exit <code>2</code>) take priority over
 the policy. <code>--report-only</code> forces exit <code>0</code> for any completed run.</p>
 <h2 id="configuration">Configuration</h2>
@@ -379,7 +388,7 @@ The shape below is abridged; comments are for readability only.</p>
 one of <code>cargo</code>, <code>vitest</code>, <code>jest</code>, <code>pytest</code>, or <code>unknown</code>.</p>
 <p>In a dry run, <code>planned_mutants</code> contains the plan and <code>mutation</code> is empty.</p>
 <h2 id="report-formats">Report formats</h2>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Format</th>
@@ -414,7 +423,7 @@ one of <code>cargo</code>, <code>vitest</code>, <code>jest</code>, <code>pytest<
 <td>Summary, findings table, and surviving mutants with diffs.</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>All formats are written to stdout. Findings or survivors still set the exit
 code unless <code>--report-only</code> is passed.</p>
 <h2 id="ci-integration">CI integration</h2>
@@ -457,6 +466,39 @@ steps:
 <p><code>--report-only</code> is useful while adopting the tool: the report is still written
 and annotated, but the step stays green. JSON and SARIF reports are written to
 stdout even when findings cause a non-zero exit.</p>
-<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+<footer class="site-footer"><span>Parrot docs &middot; MIT License &middot; <a href="https://github.com/ghassan-gaidi/parrot">source</a></span><a href="https://github.com/ghassan-gaidi/parrot/edit/main/docs/CLI.md">Edit this page on GitHub</a></footer>
+</main>
+</div>
+</div>
+<script>
+(function () {
+  var body = document.body;
+  var toggle = document.querySelector('[data-menu]');
+  var scrim = document.querySelector('[data-close-nav]');
+  function setNav(open) { body.classList.toggle('nav-open', open); }
+  if (toggle) toggle.addEventListener('click', function () { setNav(!body.classList.contains('nav-open')); });
+  if (scrim) scrim.addEventListener('click', function () { setNav(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setNav(false); });
+  document.querySelectorAll('.sidebar a').forEach(function (a) {
+    a.addEventListener('click', function () { setNav(false); });
+  });
+  document.querySelectorAll('main pre').forEach(function (pre) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', function () {
+      var code = pre.querySelector('code');
+      var text = code ? code.innerText : pre.innerText;
+      if (!navigator.clipboard) { btn.textContent = 'Unavailable'; return; }
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
+      }, function () { btn.textContent = 'Failed'; });
+    });
+    pre.appendChild(btn);
+  });
+})();
+</script>
 </body>
 </html>

@@ -4,10 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>parrot benchmarks and findings - Parrot</title>
+<meta name="description" content="Parrot documentation: test audit and diff-scoped mutation testing for TypeScript, Python, and Rust.">
+<meta name="theme-color" content="#047857">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23047857'/%3E%3Cpath d='M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8' fill='none' stroke='white' stroke-width='2.1' stroke-linecap='round'/%3E%3Ccircle cx='10' cy='19.5' r='1.7' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-<div class="layout"><aside class="sidebar"><a class="brand" href="index.html">Parrot</a><p class="tagline">Audit tests. Break the change. Show the evidence.</p><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html" class="active">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div><a class="repo" href="https://github.com/ghassan-gaidi/parrot">Source on GitHub</a></aside><main>
+<a class="skip" href="#content">Skip to content</a>
+<div class="scrim" data-close-nav></div>
+<div class="layout">
+<aside class="sidebar" id="sidebar"><div class="sidebar-head"><a class="brand" href="index.html"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#047857"/><path d="M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="19.5" r="1.7" fill="#fff"/></svg><span>Parrot</span></a><p class="tagline">Audit tests. Break the change.<br>Show the evidence.</p></div><nav class="nav" aria-label="Documentation"><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study.html">Case study: fd</a><a href="case-study-2.html">Case study: Starlette and Zustand</a><a href="benchmarks.html" class="active" aria-current="page">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div></nav><div class="sidebar-foot"><a href="https://github.com/ghassan-gaidi/parrot">GitHub</a><a href="https://crates.io/crates/parrot-audit">crates.io</a><a href="index.html#quick-start">Quick start</a></div></aside>
+<div class="content">
+<header class="topbar"><button class="menu-btn" type="button" data-menu aria-label="Open navigation"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Menu</button><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Docs</a><span class="sep">/</span><span class="current">Evidence / parrot benchmarks and findings</span></nav><div class="topbar-right"><a class="repo-link" href="https://github.com/ghassan-gaidi/parrot">ghassan-gaidi/parrot</a><span class="version">v1.0.0</span></div></header>
+<main id="content">
 <h1 id="parrot-benchmarks-and-findings">parrot benchmarks and findings</h1>
 <p>Measured on 2026-11-30 on the development machine:</p>
 <ul>
@@ -40,7 +49,7 @@ python3 scripts/fetch_aidev.py 120       # AIDev viewer sample (see limitation)
 </ul>
 <h2 id="1-static-engine-throughput">1. Static engine throughput</h2>
 <p>Command: <code>cargo bench --bench oss_corpus</code></p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Metric</th>
@@ -73,12 +82,12 @@ python3 scripts/fetch_aidev.py 120       # AIDev viewer sample (see limitation)
 <td><strong>3,924 files/s</strong>, 255 µs/file</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>This measures tree-sitter parsing plus the language-neutral IR lowering
 (<code>extract_tests</code>, <code>extract_functions</code>) on real patch content.</p>
 <h2 id="2-end-to-end-static-run-git-diff-parse-par-rules">2. End-to-end static run (git diff + parse + PAR rules)</h2>
 <p>Command: <code>cargo bench --bench oss_corpus</code> (same harness, git-backed corpus)</p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Metric</th>
@@ -103,7 +112,7 @@ python3 scripts/fetch_aidev.py 120       # AIDev viewer sample (see limitation)
 <td>PAR001 = 15, PAR002 = 21, PAR004 = 1</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>The diff-scoped static path is <strong>well under the 3-second target</strong> even on 395
 reconstructed real-world files. PAR002 (existence/truthiness-only) dominates the
 corpus; PAR004 fires once because reconstructed test files often lack the
@@ -112,7 +121,7 @@ matching production context needed for mirror correlation.</p>
 <p>Same fixture, same uncommitted diff (<code>tests/fixtures/rust_mutation</code>): new
 <code>double()</code>, a touched <code>add()</code>, and an untested <code>total()</code>.</p>
 <p><code>parrot check --max-mutants 8</code> (release):</p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Metric</th>
@@ -152,7 +161,7 @@ matching production context needed for mirror correlation.</p>
 <td>~223 ms</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>Both tools independently identify the untested <code>total()</code> as the survivor:
 <code>*</code> → <code>/</code> and implicit tail-return replacement survive the suite. parrot reports
 the surviving mutant's diff plus the <strong>passing test names</strong> for each survivor;
@@ -205,7 +214,7 @@ return-value replacements.</p>
 <code>tests/fixtures/rust_mutation</code> diff as section 3 (<code>parrot</code> and <code>cargo-mutants</code>
 27.1.0 both ran from a cold fixture <code>target/</code>). These are single runs on a
 slower machine than section 3; they show the cache effect, not a league table.</p>
-<table>
+<div class="table-wrap"><table>
 <thead>
 <tr>
 <th>Run</th>
@@ -250,7 +259,7 @@ slower machine than section 3; they show the cache effect, not a league table.</
 <td>16.34 s</td>
 </tr>
 </tbody>
-</table>
+</table></div>
 <p>The cached run is 3.4x faster than the cold run; the remaining ~1.5 s is the
 baseline <code>cargo test</code> plus isolated copy setup, which always runs. Mutant
 results and statuses matched the uncached run exactly.</p>
@@ -283,6 +292,39 @@ test skips itself when the fixture's <code>node_modules</code> is not installed.
 <li>Vitest/Jest require a local <code>node_modules/.bin</code> binary; parrot deliberately
   does not invoke <code>npx</code> (no hidden network installs).</li>
 </ul>
-<footer>Parrot documentation. Edit the Markdown in the repository and rebuild with <code>scripts/build_docs_site.py</code>.</footer></main></div>
+<footer class="site-footer"><span>Parrot docs &middot; MIT License &middot; <a href="https://github.com/ghassan-gaidi/parrot">source</a></span><a href="https://github.com/ghassan-gaidi/parrot/edit/main/BENCHMARKS.md">Edit this page on GitHub</a></footer>
+</main>
+</div>
+</div>
+<script>
+(function () {
+  var body = document.body;
+  var toggle = document.querySelector('[data-menu]');
+  var scrim = document.querySelector('[data-close-nav]');
+  function setNav(open) { body.classList.toggle('nav-open', open); }
+  if (toggle) toggle.addEventListener('click', function () { setNav(!body.classList.contains('nav-open')); });
+  if (scrim) scrim.addEventListener('click', function () { setNav(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setNav(false); });
+  document.querySelectorAll('.sidebar a').forEach(function (a) {
+    a.addEventListener('click', function () { setNav(false); });
+  });
+  document.querySelectorAll('main pre').forEach(function (pre) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-btn';
+    btn.textContent = 'Copy';
+    btn.addEventListener('click', function () {
+      var code = pre.querySelector('code');
+      var text = code ? code.innerText : pre.innerText;
+      if (!navigator.clipboard) { btn.textContent = 'Unavailable'; return; }
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1400);
+      }, function () { btn.textContent = 'Failed'; });
+    });
+    pre.appendChild(btn);
+  });
+})();
+</script>
 </body>
 </html>
