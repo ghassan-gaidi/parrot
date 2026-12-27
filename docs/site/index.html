@@ -20,37 +20,23 @@
 <h1 id="parrot">Parrot</h1>
 <blockquote>
 <p><strong>Your tests passed. Did they actually test anything?</strong></p>
-<p>Parrot audits the tests in your Git diff, exposes circular or hollow
-assertions, and mutation-tests changed code to reveal behavior your suite does
-not protect.</p>
+<p>Parrot audits the tests in your Git diff and mutation-tests the changed code
+to show what your suite does not protect.</p>
 </blockquote>
-<p><a href="#quick-start">Quick start</a> · <a href="#what-it-catches">What it catches</a> · <a href="#documentation">Docs</a></p>
-<h2 id="green-tests-are-not-good-tests">Green tests are not good tests</h2>
-<p>AI-assisted teams can merge high coverage, passing CI, and confident-looking
-assertions while the tests merely repeat the implementation, assert on mocks, or
-never exercise the behavior that matters. The result is a false sense of safety:
-a discount rule, boundary check, permission branch, or error path can break
-without a single test failing.</p>
-<p>Parrot moves the quality check to the pull request. It is a zero-config,
-local-first Rust CLI that audits only the tests and production lines touched by a
-Git diff. It flags <strong>parroted tests</strong> — written to satisfy a prompt, coverage
-target, or implementation rather than prove real behavior — then mutation-tests
-the changed production code against the project's own suite.</p>
-<p>If a changed comparison, guard, condition, return value, or arithmetic operation
-can be mutated and every relevant test still passes, Parrot reports a <strong>surviving
-mutant</strong>: concrete evidence that the diff is under-protected. It shows the weak
-assertion, the changed production line, a diff, and the tests that failed to
-catch the change — not an abstract quality score.</p>
-<p>Parrot is the test-quality gate for AI-assisted development. It does not replace
-your test suite, coverage tools, or reviewers; it gives them a second opinion on
-whether green tests actually protect the code you just changed.</p>
+<p><a href="#install">Install</a> · <a href="#quick-start">Quick start</a> · <a href="https://ghassan-gaidi.github.io/parrot/">Website</a></p>
+<p>Parrot is a local-first Rust CLI for TypeScript/JavaScript, Python, and Rust.
+It reads only the tests and production lines your Git diff touches. No config
+file is needed to start.</p>
 <h2 id="what-it-does">What it does</h2>
 <ul>
-<li><strong>Audit the diff.</strong> Static rules find hollow assertions, mock-only tests, and
-  oracles that copy the implementation.</li>
-<li><strong>Break the change.</strong> Seven mutation operators probe the changed behavior.</li>
-<li><strong>Show the evidence.</strong> Findings and surviving mutants point to the exact line
-  and the tests that missed it.</li>
+<li><strong>Audit the diff.</strong> Finds tests with no real assertions, mock-only tests,
+  tautologies, skipped tests, and tests removed or weakened in the change.</li>
+<li><strong>Break the change.</strong> Mutation testing changes comparisons, guards,
+  conditions, returns, and arithmetic in your changed code, then runs your
+  tests. If the tests still pass, Parrot reports a <strong>surviving mutant</strong>: proof
+  that the behavior is not protected.</li>
+<li><strong>Show the evidence.</strong> Each finding and survivor shows the file, line, test,
+  and a diff of the change.</li>
 </ul>
 <pre><code class="language-text">static: 1 finding(s)
   PAR004 warning tests/pricing.test.ts:18  applies a discount
@@ -64,159 +50,31 @@ mutation [vitest]: baseline passed (12 tests, 640ms)
     passing tests: tests/pricing.test.ts &gt; keeps the discount bounded
 </code></pre>
 <h2 id="install">Install</h2>
-<p>Requires Git and your project's existing test runner. The binary has no runtime
+<p>Requires Git and your project's test runner. The binary has no runtime
 dependencies beyond your test toolchain.</p>
 <pre><code class="language-sh"># From crates.io
 cargo install --locked parrot-audit
 
-# Or a prebuilt binary (fast, no compile)
+# Prebuilt binary
 cargo binstall parrot-audit
 
-# Or build from source (Rust 1.90 or newer)
+# From source (Rust 1.90 or newer)
 git clone https://github.com/ghassan-gaidi/parrot.git
 cd parrot &amp;&amp; cargo install --path .
 </code></pre>
 <p>Prebuilt archives for Linux x86_64, macOS (Intel and Apple Silicon), and
-Windows x86_64 are attached to each GitHub release with SHA-256 checksums.</p>
+Windows x86_64 are on the <a href="https://github.com/ghassan-gaidi/parrot/releases">releases page</a>
+with SHA-256 checksums.</p>
 <h2 id="quick-start">Quick start</h2>
 <pre><code class="language-sh">cd /path/to/your/project
 
 parrot                              # working tree vs HEAD
-parrot check --static-only          # instant lint, no test runs
+parrot check --static-only          # static checks only, no test runs
 parrot diff main..HEAD --dry-run    # inspect the mutant plan
 parrot diff main..HEAD --fail-on-survivors
 </code></pre>
-<p><strong>Catch tests that pass without proving anything — before they merge.</strong></p>
-<h2 id="github-actions">GitHub Actions</h2>
-<p>Add the audit to pull requests. The action installs Parrot, writes a SARIF
-report, uploads it to GitHub code scanning, and fails the step on findings:</p>
-<pre><code class="language-yaml">name: Test quality
-on: [pull_request]
-permissions:
-  contents: read
-  security-events: write
-jobs:
-  parrot:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ghassan-gaidi/parrot@v0.2.0
-        with:
-          range: origin/${{ github.base_ref }}...HEAD
-          args: --static-only --report-only
-</code></pre>
-<p>Use <code>--static-only</code> for a fast instant gate, or drop it to run mutation
-testing on changed production code. Add <code>--fail-on-survivors</code> when you want a
-blocking gate. <code>--report-only</code> keeps the check green while you trial it.</p>
-<p>Add <code>comment: true</code> (and <code>pull-requests: write</code> permission) to keep one
-pull-request comment up to date with the latest findings.</p>
-<h2 id="use-it-with-your-coding-agent">Use it with your coding agent</h2>
-<p>Claude Code, Codex, and Cursor can run Parrot before they commit or claim a
-test is done:</p>
-<pre><code class="language-sh">parrot install-agent          # Claude Code + Codex + Cursor
-parrot install-agent --tool claude
-</code></pre>
-<p>It writes a short skill that tells the agent to run <code>parrot check
---static-only</code> before a commit and <code>parrot</code> before claiming a test passes, plus
-a Claude Code Stop hook that blocks the end of a turn while static findings
-remain. Files are idempotent and never overwrite unrelated settings. See
-<a href="agents.html">docs/AGENTS.md</a> for manual setup.</p>
-<h2 id="what-it-catches">What it catches</h2>
-<div class="table-wrap"><table>
-<thead>
-<tr>
-<th>Rule</th>
-<th>Severity</th>
-<th>Catches</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>PAR001</code></td>
-<td>error</td>
-<td>Tests that call code but assert nothing, or only assert that something throws.</td>
-</tr>
-<tr>
-<td><code>PAR002</code></td>
-<td>warning</td>
-<td>Existence-only or truthiness-only assertions.</td>
-</tr>
-<tr>
-<td><code>PAR003</code></td>
-<td>error</td>
-<td>Tests that mock the changed production function, then assert on the mock.</td>
-</tr>
-<tr>
-<td><code>PAR004</code></td>
-<td>warning</td>
-<td>Expected values that repeat the implementation instead of an independent oracle.</td>
-</tr>
-<tr>
-<td><code>PAR005</code></td>
-<td>warning</td>
-<td>Inline snapshots or large output blobs with no reviewed fixture.</td>
-</tr>
-<tr>
-<td><code>PAR006</code></td>
-<td>error</td>
-<td>Tautological assertions that can never fail.</td>
-</tr>
-<tr>
-<td><code>PAR007</code></td>
-<td>error</td>
-<td>Assertions inside try/catch that swallow the failure.</td>
-</tr>
-<tr>
-<td><code>PAR008</code></td>
-<td>warning</td>
-<td>Added skip, focus, or ignore directives.</td>
-</tr>
-<tr>
-<td><code>PAR009</code></td>
-<td>warning</td>
-<td>Tests removed or weakened versus the base revision.</td>
-</tr>
-<tr>
-<td><code>PAR010</code></td>
-<td>error</td>
-<td>Tests that only exercise mocks, not project code.</td>
-</tr>
-<tr>
-<td><code>PAR011</code></td>
-<td>warning</td>
-<td>Production changed with no test change. Off by default.</td>
-</tr>
-</tbody>
-</table></div>
-<p>Mutation testing flips boundaries, neutralizes guards, inverts conditions,
-replaces return values, flips booleans, empties strings, and swaps arithmetic.
-A mutant that survives is behavior your suite does not protect. Results are
-cached in <code>.parrot/cache.json</code> (gitignored), so a repeated run on unchanged
-code only reruns the baseline. When no test file changed, tests that call the
-changed function are selected automatically. Details: <a href="rules.html">rules</a>
-and <a href="mutation.html">mutation testing</a>.</p>
-<h2 id="built-for-a-developer-workflow">Built for a developer workflow</h2>
-<ul>
-<li><strong>Diff-scoped.</strong> Reads only changed files, changed tests, and the production
-  functions they touch.</li>
-<li><strong>Range mode.</strong> <code>parrot diff main..HEAD</code> tests the right-hand revision, not a
-  dirty working tree.</li>
-<li><strong>Local-first.</strong> No configuration file, no runtime network calls, no source
-  uploads.</li>
-<li><strong>Safe by default.</strong> Isolated copies, per-mutant timeouts, and signal-safe
-  restoration of every touched file.</li>
-<li><strong>Deterministic.</strong> Stable text and JSON output, ready for CI artifacts.</li>
-<li><strong>Bounded.</strong> Inspect with <code>--dry-run</code>, lint with <code>--static-only</code>, or cap work
-  with <code>--max-mutants</code>.</li>
-</ul>
-<p>The static engine parses and lowers about 400 changed files in <strong>~100 ms</strong>; a
-full diff-scoped static run takes <strong>~180 ms</strong>, and a six-mutant Rust run about
-<strong>1 second</strong>. On 60 merged PRs across TypeScript, Python, and Rust, the static
-audit took a median of <strong>169 ms</strong> per PR and had a <strong>7.7%</strong> false-positive rate
-after triage (24 true positives, 2 false positives out of 26 findings). See
-<a href="benchmarks.html">BENCHMARKS.md</a> and <a href="evaluation.html">docs/EVALUATION.md</a>.</p>
+<p>Parrot writes reports to the terminal by default. Use <code>--format json</code>,
+<code>--format sarif</code>, <code>--format markdown</code>, or <code>--format github</code> for CI.</p>
 <h2 id="works-with-your-stack">Works with your stack</h2>
 <div class="table-wrap"><table>
 <thead>
@@ -241,11 +99,59 @@ after triage (24 true positives, 2 false positives out of 26 findings). See
 </tbody>
 </table></div>
 <p>Bring the dependencies you already use. Parrot does not install or replace them.</p>
+<h2 id="add-it-to-pull-requests">Add it to pull requests</h2>
+<pre><code class="language-yaml">name: Test quality
+on: [pull_request]
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  parrot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ghassan-gaidi/parrot@v0.2.0
+        with:
+          range: origin/${{ github.base_ref }}...HEAD
+          args: --static-only --report-only
+</code></pre>
+<p>The action installs Parrot, writes a SARIF report, and uploads it to GitHub
+code scanning. Use <code>--static-only</code> for a fast check, or remove it to run
+mutation testing too. Add <code>--fail-on-survivors</code> to fail on survivors.
+<code>--report-only</code> keeps the check green while you trial it. Add
+<code>comment: true</code> (and <code>pull-requests: write</code>) to keep one pull request comment
+up to date.</p>
+<h2 id="use-it-with-your-coding-agent">Use it with your coding agent</h2>
+<pre><code class="language-sh">parrot install-agent          # Claude Code + Codex + Cursor
+parrot install-agent --tool claude
+</code></pre>
+<p>This writes a short skill that tells the agent to run <code>parrot check
+--static-only</code> before a commit and <code>parrot</code> before claiming a test passes. It
+also adds a Claude Code Stop hook that blocks the end of a turn while static
+findings remain. See <a href="agents.html">docs/AGENTS.md</a> for manual setup.</p>
+<h2 id="tune-the-noise">Tune the noise</h2>
+<p>No config is needed. When a repository has custom helpers or old findings, add
+<code>.parrot.toml</code> at the repo root:</p>
+<pre><code class="language-toml">fail_on = &quot;errors&quot;
+ignore_paths = [&quot;vendor/**&quot;]
+assertion_helpers = [&quot;verify*&quot;]
+cache = true            # incremental mutation cache (.parrot/cache.json)
+test_selection = true   # run only tests that call changed functions
+
+[rules]
+PAR002 = &quot;off&quot;
+</code></pre>
+<p>To accept one finding, add <code>// parrot-ignore PAR004 reason</code> on the line or the
+line above it. To accept old findings in bulk, run
+<code>parrot --write-baseline .parrot-baseline.json</code>, then pass
+<code>--baseline .parrot-baseline.json</code> on later runs.</p>
 <h2 id="commands">Commands</h2>
 <div class="table-wrap"><table>
 <thead>
 <tr>
-<th>Command</th>
+<th>Command or flag</th>
 <th>Purpose</th>
 </tr>
 </thead>
@@ -260,15 +166,11 @@ after triage (24 true positives, 2 false positives out of 26 findings). See
 </tr>
 <tr>
 <td><code>parrot check [RANGE]</code></td>
-<td>Alias for <code>diff</code>; use <code>--static-only</code> explicitly.</td>
+<td>Alias for <code>diff</code>; add <code>--static-only</code> for static checks only.</td>
 </tr>
 <tr>
 <td><code>parrot install-agent</code></td>
-<td>Write agent skill files and a Stop hook (<code>--tool claude|codex|cursor|all</code>).</td>
-</tr>
-<tr>
-<td><code>--static-only</code></td>
-<td>Run static rules only.</td>
+<td>Write agent skill files and a Stop hook.</td>
 </tr>
 <tr>
 <td><code>--dry-run</code></td>
@@ -279,18 +181,6 @@ after triage (24 true positives, 2 false positives out of 26 findings). See
 <td>Cap mutation work. Default: <code>25</code>; <code>0</code> disables it.</td>
 </tr>
 <tr>
-<td><code>--no-cache</code></td>
-<td>Ignore and skip the incremental mutation cache.</td>
-</tr>
-<tr>
-<td><code>--no-test-selection</code></td>
-<td>Do not narrow scope to tests that call changed functions.</td>
-</tr>
-<tr>
-<td><code>--fail-on-survivors</code></td>
-<td>Exit non-zero when any mutant survives.</td>
-</tr>
-<tr>
 <td><code>--fail-on &lt;policy&gt;</code></td>
 <td>Exit <code>1</code> on <code>none</code>, <code>errors</code>, <code>findings</code> (default), or <code>survivors</code>.</td>
 </tr>
@@ -299,48 +189,13 @@ after triage (24 true positives, 2 false positives out of 26 findings). See
 <td>Accept findings and survivors recorded in a baseline file.</td>
 </tr>
 <tr>
-<td><code>--report-only</code></td>
-<td>Always exit <code>0</code> on a completed run, even with findings.</td>
-</tr>
-<tr>
-<td><code>--format json</code></td>
-<td>Machine-readable output for CI.</td>
-</tr>
-<tr>
-<td><code>--format sarif</code></td>
-<td>SARIF 2.1.0 for GitHub code scanning and other SARIF viewers.</td>
-</tr>
-<tr>
-<td><code>--format github</code></td>
-<td>Inline workflow annotations (<code>::error</code>, <code>::warning</code>).</td>
-</tr>
-<tr>
-<td><code>--format markdown</code></td>
-<td>Markdown summary for pull request comments.</td>
+<td><code>--format &lt;format&gt;</code></td>
+<td>Output <code>text</code>, <code>json</code>, <code>sarif</code>, <code>github</code>, or <code>markdown</code>.</td>
 </tr>
 </tbody>
 </table></div>
 <p>Full reference: <a href="cli.html">docs/CLI.md</a>.</p>
-<h3 id="tuning-noise">Tuning noise</h3>
-<p>No config is needed. When a repository has custom helpers or legacy debt, add
-<code>.parrot.toml</code> at the repo root:</p>
-<pre><code class="language-toml">fail_on = &quot;errors&quot;
-ignore_paths = [&quot;vendor/**&quot;]
-assertion_helpers = [&quot;verify*&quot;]
-cache = true            # incremental mutation cache (.parrot/cache.json)
-test_selection = true   # run only tests that call changed functions
-
-[rules]
-PAR002 = &quot;off&quot;
-</code></pre>
-<p>Accept one finding with a comment on the line or the line above it:
-<code>// parrot-ignore PAR004 reason</code>. Accept old findings in bulk with
-<code>--write-baseline .parrot-baseline.json</code> and then <code>--baseline
-.parrot-baseline.json</code> on later runs.</p>
 <h2 id="documentation">Documentation</h2>
-<p>The documents below are also published as a static site in
-<a href="https://github.com/ghassan-gaidi/parrot/blob/main/docs/site/index.html"><code>docs/site/</code></a> (open the file, or rebuild it with
-<code>python3 scripts/build_docs_site.py</code>).</p>
 <div class="table-wrap"><table>
 <thead>
 <tr>
@@ -350,6 +205,10 @@ PAR002 = &quot;off&quot;
 </thead>
 <tbody>
 <tr>
+<td><a href="https://ghassan-gaidi.github.io/parrot/">Website</a></td>
+<td>All docs in one place.</td>
+</tr>
+<tr>
 <td><a href="rules.html">docs/RULES.md</a></td>
 <td>PAR001–PAR011: triggers, examples, fixes.</td>
 </tr>
@@ -358,40 +217,24 @@ PAR002 = &quot;off&quot;
 <td>Operators, isolation, timeouts, survivor workflow.</td>
 </tr>
 <tr>
-<td><a href="cli.html">docs/CLI.md</a></td>
-<td>Flags, ranges, exit codes, report formats, CI.</td>
-</tr>
-<tr>
 <td><a href="agents.html">docs/AGENTS.md</a></td>
-<td>Claude Code, Codex, and Cursor setup with <code>parrot install-agent</code>.</td>
+<td>Claude Code, Codex, and Cursor setup.</td>
 </tr>
 <tr>
-<td><a href="changelog.html">CHANGELOG.md</a></td>
-<td>Release history.</td>
+<td><a href="evaluation.html">docs/EVALUATION.md</a></td>
+<td>Real-PR evaluation: false-positive rate and survivor accuracy.</td>
+</tr>
+<tr>
+<td><a href="seeded-study.html">docs/SEEDED_STUDY.md</a></td>
+<td>Measured precision and recall on a labelled corpus.</td>
 </tr>
 <tr>
 <td><a href="architecture.html">docs/ARCHITECTURE.md</a></td>
 <td>Pipeline, modules, snapshots, extension points.</td>
 </tr>
 <tr>
-<td><a href="case-study.html">docs/CASE_STUDY.md</a></td>
-<td>Real-world audit of <code>sharkdp/fd</code> PR #2100, including a false-positive triage.</td>
-</tr>
-<tr>
-<td><a href="case-study-2.html">docs/CASE_STUDY_2.md</a></td>
-<td>Starlette and Zustand PR audits, the tool defects they exposed, and the fixes with before/after evidence.</td>
-</tr>
-<tr>
-<td><a href="seeded-study.html">docs/SEEDED_STUDY.md</a></td>
-<td>Measured precision and recall on a labelled seeded corpus in three unseen repositories.</td>
-</tr>
-<tr>
-<td><a href="evaluation.html">docs/EVALUATION.md</a></td>
-<td>Real-world evaluation on 60 merged PRs: triaged false-positive rate, time-to-first-result, survivor accuracy.</td>
-</tr>
-<tr>
-<td><a href="benchmarks.html">BENCHMARKS.md</a></td>
-<td>Measured results and reference corpora.</td>
+<td><a href="changelog.html">CHANGELOG.md</a></td>
+<td>Release history.</td>
 </tr>
 </tbody>
 </table></div>
@@ -399,7 +242,6 @@ PAR002 = &quot;off&quot;
 <pre><code class="language-sh">cargo test
 cargo clippy --all-targets
 cargo build --release
-pip install markdown &amp;&amp; python3 scripts/build_docs_site.py   # rebuild docs/site
 </code></pre>
 <h2 id="license">License</h2>
 <p><a href="https://github.com/ghassan-gaidi/parrot/blob/main/LICENSE">MIT</a></p>
