@@ -129,9 +129,9 @@ fn main() {
     if matches!(cli.command, Some(Command::Mcp)) {
         if let Err(e) = parrot::mcp::serve() {
             eprintln!("parrot: {e:#}");
-            std::process::exit(2);
+            runner::exit_with_code(2);
         }
-        std::process::exit(0);
+        runner::exit_with_code(0);
     }
 
     if let Some(Command::InstallAgent { tool }) = &cli.command {
@@ -147,11 +147,11 @@ fn main() {
                 println!(
                     "Add .parrot/ to .gitignore and commit the agent files you want to share."
                 );
-                std::process::exit(0);
+                runner::exit_with_code(0);
             }
             Err(e) => {
                 eprintln!("parrot: {e:#}");
-                std::process::exit(2);
+                runner::exit_with_code(2);
             }
         }
     }
@@ -169,12 +169,12 @@ fn main() {
     };
     if cli.tui && cli.format != Format::Text {
         eprintln!("parrot: --tui works only with --format text");
-        std::process::exit(2);
+        runner::exit_with_code(2);
     }
     if let Some(multiplier) = cli.timeout_multiplier {
         if !(0.1..=100.0).contains(&multiplier) {
             eprintln!("parrot: --timeout-multiplier must be between 0.1 and 100");
-            std::process::exit(2);
+            runner::exit_with_code(2);
         }
     }
 
@@ -202,7 +202,7 @@ fn main() {
             if cli.tui && std::io::stdout().is_terminal() {
                 if let Err(e) = parrot::tui::run(&outcome) {
                     eprintln!("parrot: {e:#}");
-                    std::process::exit(2);
+                    runner::exit_with_code(2);
                 }
             } else {
                 if cli.tui && !cli.quiet {
@@ -215,11 +215,11 @@ fn main() {
             } else {
                 outcome.exit_code()
             };
-            std::process::exit(code);
+            runner::exit_with_code(code);
         }
         Err(e) => {
             eprintln!("parrot: {e:#}");
-            std::process::exit(2);
+            runner::exit_with_code(2);
         }
     }
 }

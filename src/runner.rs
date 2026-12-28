@@ -20,7 +20,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
@@ -42,6 +42,28 @@ fn temp_registry() -> &'static Mutex<Vec<PathBuf>> {
 fn child_registry() -> &'static Mutex<Vec<u32>> {
     static REG: OnceLock<Mutex<Vec<u32>>> = OnceLock::new();
     REG.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+/// Set as soon as the signal handler starts shutting down, so the main thread
+/// cannot report the killed child as a baseline failure and exit with code 3.
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+pub fn interrupted() -> bool {
+    INTERRUPTED.load(Ordering::SeqCst)
+}
+
+/// Park this thread while the signal handler finishes cleanup and exits 130.
+pub fn wait_for_signal_exit() -> ! {
+    loop {
+        std::thread::sleep(Duration::from_secs(60));
+    }
+}
+
+pub fn exit_with_code(code: i32) -> ! {
+    if interrupted() {
+        wait_for_signal_exit();
+    }
+    std::process::exit(code);
 }
 
 fn register_child(pid: u32) {
@@ -73,6 +95,7 @@ fn kill_children() {
 /// Install SIGINT/SIGTERM handlers that restore mutated files before exiting.
 pub fn install_signal_handlers() {
     let _ = ctrlc::set_handler(|| {
+        INTERRUPTED.store(true, Ordering::SeqCst);
         kill_children();
         restore_all();
         cleanup_temp_copies();
@@ -432,6 +455,11 @@ fn run_command(mut cmd: Command, cwd: &Path, timeout: Duration) -> Result<RawOut
         .with_context(|| format!("failed to spawn test command in {}", cwd.display()))?;
     let child_pid = child.id();
     register_child(child_pid);
+    if interrupted() {
+        // The handler may have run before the child was registered.
+        kill_child(&mut child);
+        wait_for_signal_exit();
+    }
 
     // Drain pipes on helper threads so large output cannot deadlock the child.
     let mut stdout = child.stdout.take();
@@ -466,6 +494,9 @@ fn run_command(mut cmd: Command, cwd: &Path, timeout: Duration) -> Result<RawOut
             Err(_) => break None,
         }
     };
+    if interrupted() {
+        wait_for_signal_exit();
+    }
     let duration = start.elapsed();
     let stdout = out_handle.join().unwrap_or_default();
     let stderr = err_handle.join().unwrap_or_default();
