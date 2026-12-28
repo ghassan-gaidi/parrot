@@ -415,7 +415,9 @@ struct RawOutput {
 }
 
 fn run_command(mut cmd: Command, cwd: &Path, timeout: Duration) -> Result<RawOutput> {
-    if cmd.get_current_dir().is_none() { cmd.current_dir(cwd); }
+    if cmd.get_current_dir().is_none() {
+        cmd.current_dir(cwd);
+    }
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -1548,6 +1550,37 @@ fn tail(text: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_preserves_explicit_working_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join("project");
+        fs::create_dir(&project).unwrap();
+        fs::write(root.path().join("marker"), "root").unwrap();
+        fs::write(project.join("marker"), "project").unwrap();
+
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "cat marker"]).current_dir(&project);
+        let output = run_command(cmd, root.path(), Duration::from_secs(5)).unwrap();
+
+        assert!(output.success, "{}", output.stderr);
+        assert_eq!(output.stdout, "project");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_command_defaults_to_provided_working_directory() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(root.path().join("marker"), "root").unwrap();
+
+        let mut cmd = Command::new("sh");
+        cmd.args(["-c", "cat marker"]);
+        let output = run_command(cmd, root.path(), Duration::from_secs(5)).unwrap();
+
+        assert!(output.success, "{}", output.stderr);
+        assert_eq!(output.stdout, "root");
+    }
 
     #[test]
     fn restore_guard_restores_and_breaks_hardlinks() {

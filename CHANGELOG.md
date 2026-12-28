@@ -6,6 +6,10 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve explicitly configured working directories when running test commands.
+
 ## [1.2.1] - 2026-12-27
 
 ## [1.2.1] - 2026-12-27
