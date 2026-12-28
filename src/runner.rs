@@ -415,8 +415,8 @@ struct RawOutput {
 }
 
 fn run_command(mut cmd: Command, cwd: &Path, timeout: Duration) -> Result<RawOutput> {
-    cmd.current_dir(cwd)
-        .stdin(Stdio::null())
+    if cmd.get_current_dir().is_none() { cmd.current_dir(cwd); }
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(unix)]
