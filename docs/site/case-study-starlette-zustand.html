@@ -4,18 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Case study: Kludex/starlette and pmndrs/zustand - Parrot</title>
-<meta name="description" content="Parrot documentation: test audit and diff-scoped mutation testing for TypeScript, Python, and Rust.">
-<meta name="theme-color" content="#047857">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23047857'/%3E%3Cpath d='M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8' fill='none' stroke='white' stroke-width='2.1' stroke-linecap='round'/%3E%3Ccircle cx='10' cy='19.5' r='1.7' fill='white'/%3E%3C/svg%3E">
+<meta name="description" content="Parrot audits the tests in your Git diff and mutation-tests the changed code to show what your suite does not protect.">
+<meta name="theme-color" content="#F5F4F0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0B0B" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22145%20101%20240%20240%22%3E%3Crect%20x%3D%22145%22%20y%3D%22101%22%20width%3D%22240%22%20height%3D%22240%22%20fill%3D%22%23F5F4F0%22%2F%3E%3Cg%20transform%3D%22translate%282%2C0%29%22%3E%3Cpath%20fill%3D%22%231E1E1E%22%20d%3D%22M%20171%20329%20L%20192%20287%20C%20191%20268%2C%20195%20246%2C%20203%20227%20L%20202%20251%20C%20211%20215%2C%20229%20193%2C%20257%20177%20L%20251%20200%20C%20268%20171%2C%20297%20161%2C%20322%20146%20C%20337%20137%2C%20347%20125%2C%20353%20114%20C%20356%20146%2C%20344%20176%2C%20326%20189%20C%20312%20198%2C%20299%20202%2C%20292%20203%20C%20305%20204%2C%20319%20200%2C%20331%20193%20C%20318%20231%2C%20286%20258%2C%20240%20264%20L%20257%20264%20C%20242%20276%2C%20224%20282%2C%20204%20285%20C%20194%20289%2C%20187%20302%2C%20181%20317%20Z%22%2F%3E%3Cpath%20d%3D%22M%20197%20289%20C%20228%20238%2C%20272%20194%2C%20324%20159%22%20fill%3D%22none%22%20stroke%3D%22%23F5F4F0%22%20stroke-width%3D%224.5%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%22229%22%20cy%3D%22245%22%20r%3D%2216%22%20fill%3D%22%23F5F4F0%22%2F%3E%3Ccircle%20cx%3D%22229%22%20cy%3D%22245%22%20r%3D%2211%22%20fill%3D%22%23E63928%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
+<script>(function(){var t=null;try{t=localStorage.getItem('parrot-theme');}catch(e){}if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}document.documentElement.setAttribute('data-theme',t);})();</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=Inter:wght@400;500;600;700;900&amp;display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
 <a class="skip" href="#content">Skip to content</a>
 <div class="scrim" data-close-nav></div>
 <div class="layout">
-<aside class="sidebar" id="sidebar"><div class="sidebar-head"><a class="brand" href="index.html"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#047857"/><path d="M8.5 20.5c0-6.2 3.9-11 11.5-12.2-1 4.2-2.2 6.8-4.4 8.8" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="19.5" r="1.7" fill="#fff"/></svg><span>Parrot</span></a><p class="tagline">Audit tests. Break the change.<br>Show the evidence.</p></div><nav class="nav" aria-label="Documentation"><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study-fd.html">Case study: fd</a><a href="case-study-starlette-zustand.html" class="active" aria-current="page">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div></nav><div class="sidebar-foot"><a href="https://github.com/ghassan-gaidi/parrot">GitHub</a><a href="https://crates.io/crates/parrot-audit">crates.io</a><a href="index.html#quick-start">Quick start</a></div></aside>
+<aside class="sidebar" id="sidebar"><div class="sidebar-head"><a class="brand" href="index.html"><svg class="mark" viewBox="145 101 240 240" aria-hidden="true"><rect class="m-bg" x="145" y="101" width="240" height="240"/><g transform="translate(2,0)"><path class="m-ink" d="M 171 329 L 192 287 C 191 268, 195 246, 203 227 L 202 251 C 211 215, 229 193, 257 177 L 251 200 C 268 171, 297 161, 322 146 C 337 137, 347 125, 353 114 C 356 146, 344 176, 326 189 C 312 198, 299 202, 292 203 C 305 204, 319 200, 331 193 C 318 231, 286 258, 240 264 L 257 264 C 242 276, 224 282, 204 285 C 194 289, 187 302, 181 317 Z"/><path class="m-stroke" d="M 197 289 C 228 238, 272 194, 324 159" stroke-width="4.5" stroke-linecap="round"/><circle class="m-bg" cx="229" cy="245" r="16"/><circle class="m-red" cx="229" cy="245" r="11"/></g></svg><span class="brand-word">PARROT<span class="brand-sq" aria-hidden="true"></span></span></a><p class="tagline">Audit tests. Break the change.<br>Show the evidence.</p></div><nav class="nav" aria-label="Documentation"><div class="nav-group"><h2>Overview</h2><a href="index.html">Home</a></div><div class="nav-group"><h2>Guides</h2><a href="rules.html">Static rules</a><a href="mutation.html">Mutation testing</a><a href="cli.html">Command line</a><a href="agents.html">Agent setup</a><a href="architecture.html">Architecture</a></div><div class="nav-group"><h2>Evidence</h2><a href="evaluation.html">Real-PR evaluation</a><a href="seeded-study.html">Seeded study</a><a href="case-study-fd.html">Case study: fd</a><a href="case-study-starlette-zustand.html" class="active" aria-current="page">Case study: Starlette and Zustand</a><a href="benchmarks.html">Benchmarks</a></div><div class="nav-group"><h2>Project</h2><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="security.html">Security</a></div></nav><div class="sidebar-foot"><a href="https://github.com/ghassan-gaidi/parrot">GitHub</a><a href="https://crates.io/crates/parrot-audit">crates.io</a><a href="index.html#quick-start">Quick start</a></div></aside>
 <div class="content">
-<header class="topbar"><button class="menu-btn" type="button" data-menu aria-label="Open navigation"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Menu</button><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Docs</a><span class="sep">/</span><span class="current">Evidence / Case study: Kludex/starlette and pmndrs/zustand</span></nav><div class="topbar-right"><a class="repo-link" href="https://github.com/ghassan-gaidi/parrot">ghassan-gaidi/parrot</a><span class="version">v1.2.1</span></div></header>
+<header class="topbar"><button class="menu-btn" type="button" data-menu aria-label="Open navigation" aria-expanded="false"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Menu</button><nav class="crumbs" aria-label="Breadcrumb"><a href="index.html">Docs</a><span class="sep">/</span><span class="current">Evidence / Case study: Kludex/starlette and pmndrs/zustand</span></nav><div class="topbar-right"><a class="repo-link" href="https://github.com/ghassan-gaidi/parrot">ghassan-gaidi/parrot</a><span class="version">v1.2.1</span><button class="theme-btn" type="button" data-theme-toggle aria-label="Switch theme" title="Switch theme"><svg class="icon-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.8 9.7A5.4 5.4 0 0 1 6.3 3.2a5.4 5.4 0 1 0 6.5 6.5Z" fill="currentColor"/></svg><svg class="icon-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.1" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button></div></header>
+<div class="docs-grid">
 <main id="content">
 <h1 id="case-study-kludexstarlette-and-pmndrszustand">Case study: Kludex/starlette and pmndrs/zustand</h1>
 <p>The second public Parrot case study, run on <strong>2026-12-01</strong> against two real
@@ -460,25 +466,52 @@ parrot diff e33b194^..e33b194 --max-mutants 25 --timeout-multiplier 5 --jobs 4
 </code></pre>
 <footer class="site-footer"><span>Parrot docs &middot; MIT License &middot; <a href="https://github.com/ghassan-gaidi/parrot">source</a></span><a href="https://github.com/ghassan-gaidi/parrot/edit/main/docs/CASE_STUDY_STARLETTE_ZUSTAND.md">Edit this page on GitHub</a></footer>
 </main>
+<aside class="toc" aria-label="On this page"><div class="toc-inner"><div class="toc-title">On this page</div><a href="#targets">Targets</a><a href="#why-these-repositories" class="sub">Why these repositories</a><a href="#method">Method</a><a href="#environment" class="sub">Environment</a><a href="#results">Results</a><a href="#survivor-triage">Survivor triage</a><a href="#starlette-3725-equivalent-mutant" class="sub">Starlette #3725 — equivalent mutant</a><a href="#zustand-3583-synchronous-throws-are-untested" class="sub">Zustand #3583 — synchronous throws are untested</a><a href="#tool-defects-found-and-fixed">Tool defects found and fixed</a><a href="#1-par001-ignored-project-assertion-helpers" class="sub">1. PAR001 ignored project assertion helpers</a><a href="#2-message-pinning-error-assertions-were-error-theater" class="sub">2. Message-pinning error assertions were &quot;error theater&quot;</a><a href="#3-survivor-diffs-for-multi-line-expressions-printed-a-no-op" class="sub">3. Survivor diffs for multi-line expressions printed a no-op</a><a href="#4-typescript-mutants-ignored-changed-tsx-tests" class="sub">4. TypeScript mutants ignored changed .tsx tests</a><a href="#5-smaller-reporting-fixes" class="sub">5. Smaller reporting fixes</a><a href="#what-worked">What worked</a><a href="#limitations">Limitations</a><a href="#re-validation-of-the-first-case-study">Re-validation of the first case study</a><a href="#recommendation">Recommendation</a><a href="#reproduction">Reproduction</a></div></aside>
+</div>
 </div>
 </div>
 <script>
 (function () {
+  var root = document.documentElement;
   var body = document.body;
   var toggle = document.querySelector('[data-menu]');
   var scrim = document.querySelector('[data-close-nav]');
-  function setNav(open) { body.classList.toggle('nav-open', open); }
+  function setNav(open) {
+    body.classList.toggle('nav-open', open);
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
   if (toggle) toggle.addEventListener('click', function () { setNav(!body.classList.contains('nav-open')); });
   if (scrim) scrim.addEventListener('click', function () { setNav(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setNav(false); });
   document.querySelectorAll('.sidebar a').forEach(function (a) {
     a.addEventListener('click', function () { setNav(false); });
   });
+
+  var themeBtn = document.querySelector('[data-theme-toggle]');
+  function labelTheme(theme) {
+    if (!themeBtn) return;
+    var dark = theme === 'dark';
+    var label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+    themeBtn.setAttribute('aria-label', label);
+    themeBtn.setAttribute('title', label);
+  }
+  if (themeBtn) {
+    var theme = root.getAttribute('data-theme') || 'light';
+    labelTheme(theme);
+    themeBtn.addEventListener('click', function () {
+      theme = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', theme);
+      try { localStorage.setItem('parrot-theme', theme); } catch (e) {}
+      labelTheme(theme);
+    });
+  }
+
   document.querySelectorAll('main pre').forEach(function (pre) {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'copy-btn';
     btn.textContent = 'Copy';
+    btn.setAttribute('aria-label', 'Copy code');
     btn.addEventListener('click', function () {
       var code = pre.querySelector('code');
       var text = code ? code.innerText : pre.innerText;
@@ -490,6 +523,48 @@ parrot diff e33b194^..e33b194 --max-mutants 25 --timeout-multiplier 5 --jobs 4
     });
     pre.appendChild(btn);
   });
+
+  var tocLinks = document.querySelectorAll('.toc a');
+  if (tocLinks.length) {
+    var byId = {};
+    var headings = [];
+    tocLinks.forEach(function (a) {
+      var id = a.getAttribute('href').slice(1);
+      var el = document.getElementById(id);
+      if (el) { byId[id] = a; headings.push(el); }
+    });
+    var currentLink = null;
+    function updateToc() {
+      var active = headings[0];
+      if (window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+        active = headings[headings.length - 1];
+      } else {
+        for (var i = 0; i < headings.length; i++) {
+          if (headings[i].getBoundingClientRect().top <= 96) active = headings[i];
+          else break;
+        }
+      }
+      var link = active ? byId[active.id] : null;
+      if (link === currentLink) return;
+      if (currentLink) currentLink.classList.remove('active');
+      if (link) {
+        link.classList.add('active');
+        var box = link.closest('.toc-inner');
+        if (box) {
+          var b = link.getBoundingClientRect();
+          var c = box.getBoundingClientRect();
+          if (b.top < c.top) box.scrollTop -= (c.top - b.top) + 8;
+          else if (b.bottom > c.bottom) box.scrollTop += (b.bottom - c.bottom) + 8;
+        }
+      }
+      currentLink = link;
+    }
+    if (headings.length) {
+      window.addEventListener('scroll', updateToc, { passive: true });
+      window.addEventListener('resize', updateToc);
+      updateToc();
+    }
+  }
 })();
 </script>
 </body>
