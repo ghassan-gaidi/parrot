@@ -184,7 +184,7 @@ The shape below is abridged; comments are for readability only.
 
 ```jsonc
 {
-  "version": "1.2.0",
+  "version": "1.2.2",
   "mode": "main..HEAD",
   "repo": "/work/api",
   "duration_ms": 892,

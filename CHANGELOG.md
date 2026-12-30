@@ -6,11 +6,18 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-30
+
 ### Fixed
 
 - Preserve explicitly configured working directories when running test commands.
+- Ctrl-C (SIGINT) while a test command is running now exits with code `130`
+  instead of reporting a failed baseline (`3`).
 
-## [1.2.1] - 2026-12-27
+### Changed
+
+- Documentation site: redesigned with a branded landing page, light and dark
+  themes, and a scrollspy table of contents.
 
 ## [1.2.1] - 2026-12-27
 

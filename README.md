@@ -11,10 +11,6 @@ Parrot is a local-first Rust CLI for TypeScript/JavaScript, Python, and Rust.
 It reads only the tests and production lines your Git diff touches. No config
 file is needed to start.
 
-> **Warning for 1.2.0 and earlier:** mutation runs can modify files in your
-> repository if your tests write to them. Use `--static-only`, or build from
-> `main`, until a fixed release is out.
-
 ## What it does
 
 - **Audit the diff.** Finds tests with no real assertions, mock-only tests,
@@ -27,7 +23,7 @@ file is needed to start.
   and a diff of the change.
 
 ```text
-parrot 1.2.0 · working tree
+parrot 1.2.2 · working tree
 
 repo      /home/dev/shop
 files     3 changed files scanned
