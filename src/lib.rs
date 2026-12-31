@@ -23,7 +23,9 @@ use git::{DiffMode, FileDiff, Repo};
 use mutator::Mutant;
 use report::{FailOn, Report, Summary};
 use rules::{Finding, ProductionRef, Severity};
-use runner::{MutantStatus, Project, RunOutcome, Runner, RunnerOptions, Scope, SurvivorGroup};
+use runner::{
+    MutantStatus, Project, RunOutcome, Runner, RunnerKind, RunnerOptions, Scope, SurvivorGroup,
+};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -446,7 +448,8 @@ pub fn run(options: Options) -> Result<Report> {
                 target: target.clone(),
                 include_lib,
             };
-            let scope_key = scope_fingerprint(&repo, new_rev.as_deref(), &scope);
+            let scope_key =
+                scope_fingerprint(&repo, new_rev.as_deref(), &scope, language, project.kind);
             let group_sources: HashMap<PathBuf, String> = sources
                 .iter()
                 .filter(|(p, _)| group.iter().any(|m| &m.path == *p))
@@ -633,15 +636,48 @@ pub fn run(options: Options) -> Result<Report> {
 }
 
 /// Fingerprint of the test scope: runner selection plus the contents of every
-/// test file in scope. Any change to the tests invalidates cached results.
-fn scope_fingerprint(repo: &Repo, rev: Option<&str>, scope: &Scope) -> String {
+/// test file that the run executes. Any change to those tests invalidates
+/// cached results.
+///
+/// The file list depends on the scope:
+/// - narrowed scope: the selected files, plus the Rust library unit tests that
+///   run with an integration target (`--lib --test <name>`);
+/// - full-suite or empty scope: every test file of the language (same scan cap
+///   as test selection), because `cargo test` / `pytest` / `vitest` with no
+///   file argument runs all of them.
+fn scope_fingerprint(
+    repo: &Repo,
+    rev: Option<&str>,
+    scope: &Scope,
+    language: Language,
+    runner: RunnerKind,
+) -> String {
+    let shares = |p: &PathBuf| {
+        Language::from_path(p)
+            .map(|l| l.shares_runner(language))
+            .unwrap_or(false)
+    };
+    let mut files = scope.files.clone();
+    if files.is_empty() {
+        files.extend(repo_test_files(repo, rev).into_iter().filter(shares));
+    } else if scope.include_lib {
+        let unit_tests = repo_test_files(repo, rev).into_iter().filter(|p| {
+            Language::from_path(p) == Some(Language::Rust)
+                && p.components().any(|c| c.as_os_str() == "src")
+        });
+        files.extend(unit_tests);
+    }
+    files.sort();
+    files.dedup();
     let mut material = format!(
-        "{:?}|{:?}|{}",
+        "{}|{}|{:?}|{:?}|{}",
+        language.name(),
+        runner.as_str(),
         scope.filter,
         scope.target,
-        scope.files.len()
+        files.len()
     );
-    for path in &scope.files {
+    for path in &files {
         let content = match rev {
             Some(rev) => repo.read_at(rev, path),
             None => repo.read_worktree(path),

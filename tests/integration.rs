@@ -603,6 +603,49 @@ fn mutation_cache_reuses_results_on_repeat_run() {
 }
 
 #[test]
+fn full_suite_cache_invalidates_when_tests_change() {
+    let repo = Repo::staged("rust_mutation", false);
+    let args = [
+        "check",
+        "--format",
+        "json",
+        "--full-suite",
+        "--max-mutants",
+        "6",
+    ];
+    let first = repo.run(&args);
+    let v1 = json(&first);
+    assert_eq!(v1["summary"]["baseline_failed"], false, "{v1}");
+    assert_eq!(v1["summary"]["cached"], 0, "{v1}");
+    let survived_before = v1["summary"]["survived"].as_u64().unwrap();
+    assert!(survived_before >= 1, "{v1}");
+
+    // Strengthen the suite in the working tree so the survivors are killed.
+    // A full-suite cache key must include the test files it runs, otherwise
+    // the old survivors are reused from the cache.
+    let lib = repo.path().join("src/lib.rs");
+    let source = fs::read_to_string(&lib).unwrap();
+    let patched = source.replace(
+        "    fn doubles() {\n        assert_eq!(double(2), 4);\n    }",
+        "    fn doubles() {\n        assert_eq!(double(2), 4);\n    }\n\n    #[test]\n    fn totals() {\n        assert_eq!(total(2, 3), 6);\n    }",
+    );
+    assert_ne!(source, patched, "fixture layout changed");
+    fs::write(&lib, patched).unwrap();
+
+    let second = repo.run(&args);
+    let v2 = json(&second);
+    assert_eq!(v2["summary"]["baseline_failed"], false, "{v2}");
+    assert_eq!(
+        v2["summary"]["cached"], 0,
+        "changed tests must invalidate the full-suite cache: {v2}"
+    );
+    assert_eq!(
+        v2["summary"]["survived"], 0,
+        "added test should kill the survivors: {v2}"
+    );
+}
+
+#[test]
 fn test_selection_scopes_unchanged_test_files_that_call_changed_code() {
     let repo = Repo::staged("selection", true);
     let out = repo.run(&[
