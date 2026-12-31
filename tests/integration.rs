@@ -852,7 +852,11 @@ fn full_suite_cache_invalidates_when_tests_change() {
     // A full-suite cache key must include the test files it runs, otherwise
     // the old survivors are reused from the cache.
     let lib = repo.path().join("src/lib.rs");
-    let source = fs::read_to_string(&lib).unwrap().replace("\r\n", "\n");
+    let source = fs::read_to_string(&lib)
+        .unwrap()
+        .lines()
+        .collect::<Vec<_>>()
+        .join("\n");
     let patched = source.replace(
         "    fn doubles() {\n        assert_eq!(double(2), 4);\n    }",
         "    fn doubles() {\n        assert_eq!(double(2), 4);\n    }\n\n    #[test]\n    fn totals() {\n        assert_eq!(total(2, 3), 6);\n    }",
