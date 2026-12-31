@@ -386,6 +386,21 @@ fn par008(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
     }
 }
 
+/// Normalized body lines of a test, without its declaration line.
+fn test_body_lines(start_line: usize, end_line: usize, lines: &[String]) -> Vec<String> {
+    if lines.is_empty() || end_line <= start_line {
+        return Vec::new();
+    }
+    let end = end_line.min(lines.len());
+    lines
+        .iter()
+        .skip(start_line)
+        .take(end.saturating_sub(start_line))
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|l| !l.is_empty())
+        .collect()
+}
+
 /// Compare the tests in a changed test file against the base revision and report
 /// removed tests and tests with fewer assertions than before.
 pub fn par009_deleted_or_weakened(
@@ -404,6 +419,14 @@ pub fn par009_deleted_or_weakened(
         .iter()
         .filter(|t| !t.name.starts_with("<anonymous"))
         .collect();
+    // Names of tests that pair with a new test by exact name. Such a new test
+    // is not a rename target for a removed test, even when the bodies match.
+    let old_names: std::collections::HashSet<&str> =
+        old_tests.iter().map(|t| t.name.as_str()).collect();
+    let new_bodies: Vec<Vec<String>> = new_tests
+        .iter()
+        .map(|t| test_body_lines(t.start_line, t.end_line, source_lines))
+        .collect();
     // A test at the same position or with a similar name counts as a rename,
     // not a removal. Check all new tests, not only added names: an old test
     // can be folded into a test whose name already existed.
@@ -413,13 +436,31 @@ pub fn par009_deleted_or_weakened(
                 // A similar name counts as a rename, not a removal. Position
                 // alone is not enough: a different test can take the old slot,
                 // so a same-position rename also needs a shared keyword.
-                let renamed = new_tests.iter().any(|n| {
+                let renamed_by_name = new_tests.iter().any(|n| {
                     let sim = name_similarity(&old.name, &n.name);
                     sim >= 0.6 || (sim > 0.0 && n.start_line.abs_diff(old.start_line) <= 1)
                 });
+                // A completely reworded rename keeps the old test body. Only
+                // a new test whose name does not pair with another old test
+                // can be that rename. A one-line body is too easy to share by
+                // accident (`expect(total(2, 3)).toBe(6);` in an unrelated
+                // new test), so the old body needs two lines with code.
+                let old_body = test_body_lines(old.start_line, old.end_line, old_source_lines);
+                let old_body_is_substantial = old_body
+                    .iter()
+                    .filter(|l| l.chars().any(|c| c.is_alphanumeric()))
+                    .count()
+                    >= 2;
+                let renamed_by_body = !renamed_by_name
+                    && old_body_is_substantial
+                    && new_tests.iter().zip(&new_bodies).any(|(n, body)| {
+                        !old_names.contains(n.name.as_str())
+                            && old_body.iter().filter(|l| body.contains(l)).count() * 5
+                                >= old_body.len() * 4
+                    });
                 // A test that now exists in another changed test file was
                 // moved (for example a file split), not removed.
-                if !renamed && !moved_tests.contains(&old.name) {
+                if !renamed_by_name && !renamed_by_body && !moved_tests.contains(&old.name) {
                     // The test no longer exists, so point at the line it had in
                     // the base revision and quote that line.
                     out.push(Finding {
@@ -640,6 +681,35 @@ fn contains_expr(haystack: &str, needle: &str) -> bool {
     false
 }
 
+/// Reduce a word to a rough stem so rewritten word forms still match
+/// (`token`/`tokens`, `reject`/`rejects`/`rejected`, `expire`/`expires`).
+fn stem_word(word: &str) -> String {
+    let strip = |suffix: &str| -> &str { &word[..word.len() - suffix.len()] };
+    let mut base = if word.len() > 4 && word.ends_with("ies") {
+        return format!("{}y", strip("ies"));
+    } else if word.len() > 5 && word.ends_with("ing") {
+        strip("ing")
+    } else if word.len() > 4 && word.ends_with("ed") {
+        strip("ed")
+    } else if word.len() > 4 && word.ends_with("es") {
+        strip("es")
+    } else if word.len() > 3 && word.ends_with('s') && !word.ends_with("ss") {
+        strip("s")
+    } else {
+        word
+    };
+    // Collapse a doubled final consonant ("runn" -> "run").
+    let bytes = base.as_bytes();
+    if bytes.len() >= 2 && bytes[bytes.len() - 1] == bytes[bytes.len() - 2] {
+        base = &base[..base.len() - 1];
+    }
+    // Drop a silent trailing `e` ("case"/"cases" -> "cas").
+    if base.len() > 3 && base.ends_with('e') {
+        base = &base[..base.len() - 1];
+    }
+    base.to_string()
+}
+
 /// Token overlap between two test names, ignoring filler words. Renamed tests
 /// often reword one half of the name, so a name also counts as similar when
 /// most words of the shorter name are shared (at least two).
@@ -667,7 +737,7 @@ fn name_similarity(a: &str, b: &str) -> f64 {
                         | "tests"
                 )
             })
-            .map(|w| w.to_string())
+            .map(stem_word)
             .collect()
     }
     let ta = tokens(a);
@@ -848,6 +918,104 @@ mod tests {
         let findings =
             par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[], &[]);
         assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn par009_accepts_plural_and_verb_form_rename() {
+        // Same position is far apart; only the word forms differ.
+        let old = vec![test_fn("parses token", 10, 1)];
+        let new = vec![test_fn("parses tokens", 60, 1)];
+        let moved = std::collections::HashSet::new();
+        let findings =
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[], &[]);
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn par009_accepts_reworded_name_with_same_body() {
+        let old = vec![test_fn("handles 429 responses", 10, 1)];
+        let new = vec![test_fn("throttles excess requests", 40, 1)];
+        let old_lines: Vec<String> = (1..=20)
+            .map(|n| match n {
+                10 => "  it(\"handles 429 responses\", () => {".to_string(),
+                11 => "    expect(client.status).toBe(429);".to_string(),
+                12 => "    expect(client.retries).toBe(2);".to_string(),
+                13 => "  });".to_string(),
+                _ => format!("line {n}"),
+            })
+            .collect();
+        let new_lines: Vec<String> = (1..=50)
+            .map(|n| match n {
+                40 => "  it(\"throttles excess requests\", () => {".to_string(),
+                41 => "    expect(client.status).toBe(429);".to_string(),
+                42 => "    expect(client.retries).toBe(2);".to_string(),
+                43 => "  });".to_string(),
+                _ => format!("line {n}"),
+            })
+            .collect();
+        let moved = std::collections::HashSet::new();
+        let findings = par009_deleted_or_weakened(
+            Path::new("tests/t.test.ts"),
+            &old,
+            &new,
+            &moved,
+            &old_lines,
+            &new_lines,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+
+        // A different body is still reported as a removal.
+        let changed: Vec<String> = (1..=50)
+            .map(|n| {
+                if n == 41 {
+                    "    expect(client.status).toBe(200);".to_string()
+                } else {
+                    new_lines[n - 1].clone()
+                }
+            })
+            .collect();
+        let findings = par009_deleted_or_weakened(
+            Path::new("tests/t.test.ts"),
+            &old,
+            &new,
+            &moved,
+            &old_lines,
+            &changed,
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+    }
+
+    #[test]
+    fn par009_keeps_removal_when_body_matches_an_existing_test() {
+        let old = vec![test_fn("removed test", 10, 1), test_fn("kept test", 20, 1)];
+        let old_lines: Vec<String> = (1..=25)
+            .map(|n| match n {
+                11 | 21 => "    expect(total(2, 3)).toBe(6);".to_string(),
+                12 | 22 => "    expect(tier(100)).toBe(\"gold\");".to_string(),
+                13 | 23 => String::new(),
+                _ => format!("line {n}"),
+            })
+            .collect();
+        let new = vec![test_fn("kept test", 10, 1)];
+        let new_lines: Vec<String> = (1..=15)
+            .map(|n| match n {
+                11 => "    expect(total(2, 3)).toBe(6);".to_string(),
+                12 => "    expect(tier(100)).toBe(\"gold\");".to_string(),
+                13 => String::new(),
+                _ => format!("line {n}"),
+            })
+            .collect();
+        let moved = std::collections::HashSet::new();
+        let findings = par009_deleted_or_weakened(
+            Path::new("tests/t.test.ts"),
+            &old,
+            &new,
+            &moved,
+            &old_lines,
+            &new_lines,
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        assert!(findings[0].message.contains("removed test"), "{findings:?}");
     }
 
     #[test]

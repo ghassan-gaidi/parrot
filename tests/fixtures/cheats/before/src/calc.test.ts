@@ -14,4 +14,9 @@ describe("calc", () => {
   it("kept test", () => {
     expect(total(4, 5)).toBe(20);
   });
+
+  it("reworded rename source", () => {
+    expect(tier(200)).toBe("platinum");
+    expect(tier(50)).toBe("silver");
+  });
 });
