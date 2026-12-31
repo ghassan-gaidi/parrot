@@ -529,6 +529,50 @@ fn cheat_rules_cover_par006_to_par010() {
         }),
         "renamed and moved test reported as removed: {v}"
     );
+    // Split, merged, and parameterized tests are not reported as removals.
+    assert!(
+        findings_for_rule(&v, "PAR009").iter().all(|f| {
+            let name = f["test"].as_str().unwrap();
+            !name.contains("split retained name")
+                && !name.contains("split added part")
+                && !name.contains("merged alpha")
+                && !name.contains("merged beta")
+                && !name.contains("maps tier by threshold")
+        }),
+        "split, merged, or parameterized test reported: {v}"
+    );
+    // A moved test that lost an assertion is reported as weakened where it
+    // now lives, not as removed from the old file.
+    let weakened = findings_for_rule(&v, "PAR009")
+        .into_iter()
+        .find(|f| {
+            f["test"]
+                .as_str()
+                .unwrap()
+                .contains("checks diamond tier grant")
+        })
+        .expect("moved and weakened test not reported");
+    assert!(
+        weakened["message"]
+            .as_str()
+            .unwrap()
+            .contains("fewer assertions"),
+        "moved and weakened finding message: {v}"
+    );
+    assert!(
+        weakened["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("calc_more.test.ts"),
+        "moved and weakened finding file: {v}"
+    );
+    assert!(
+        findings_for_rule(&v, "PAR009").iter().all(|f| {
+            let msg = f["message"].as_str().unwrap();
+            !(msg.contains("was removed") && msg.contains("handles tier boundaries"))
+        }),
+        "moved and weakened test reported as removed: {v}"
+    );
     assert!(
         findings_for(&v, "tautology equality")
             .iter()

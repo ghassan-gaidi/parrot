@@ -198,8 +198,13 @@ pub fn run(options: Options) -> Result<Report> {
                     cross_file_tests.push((
                         analysis.diff.path.clone(),
                         rules::NewTestCandidate {
+                            file: analysis.diff.path.to_string_lossy().replace('\\', "/"),
                             name: test.name.clone(),
+                            test: test.clone(),
                             body: rules::test_body_lines(test.start_line, test.end_line, &lines),
+                            snippet: lines
+                                .get(test.start_line.saturating_sub(1))
+                                .map(|s| s.trim().to_string()),
                         },
                     ));
                 }
@@ -274,9 +279,35 @@ pub fn run(options: Options) -> Result<Report> {
                             }
                             // A removed test only has a base-revision line. An
                             // inline comment on that line of the new file belongs
-                            // to different code and must not silence it.
+                            // to different code and must not silence it. A
+                            // weakened moved test points into another file, so
+                            // read that file's lines for inline suppression.
                             let removed = finding.message.contains("was removed in this diff");
-                            let inline_lines: &[String] = if removed { &[] } else { &source_lines };
+                            let current_path =
+                                analysis.diff.path.to_string_lossy().replace('\\', "/");
+                            let finding_path = finding.file.clone();
+                            let other_lines: Vec<String> =
+                                if removed || finding_path == current_path {
+                                    Vec::new()
+                                } else {
+                                    analyses
+                                        .iter()
+                                        .find(|a| {
+                                            a.diff.path.to_string_lossy().replace('\\', "/")
+                                                == finding_path
+                                        })
+                                        .map(|a| {
+                                            a.parsed.source.lines().map(|l| l.to_string()).collect()
+                                        })
+                                        .unwrap_or_default()
+                                };
+                            let inline_lines: &[String] = if removed {
+                                &[]
+                            } else if finding_path == current_path {
+                                &source_lines
+                            } else {
+                                &other_lines
+                            };
                             if let Some(finding) = accept_finding(
                                 finding,
                                 &config,

@@ -30,6 +30,11 @@ and this project uses [Semantic Versioning](https://semver.org/).
   test by exact name is never taken as the rename target. The same checks now
   look across other changed test files, so a test that was both moved to
   another file and renamed is not reported as removed.
+- PAR009 no longer reports tests as removed when they were split into several
+  tests or merged into another test that grew to hold them. Changing cases of
+  a parameterized test does not count as a removal. A test that was moved to
+  another changed test file and also lost assertions is reported as weakened
+  at its new file and line, instead of as removed from the old file.
 - PAR009 findings for removed tests now point at the line the test had in the
   base revision and quote that line, instead of always reporting line 1 with no
   snippet. This also applies to deleted test files.

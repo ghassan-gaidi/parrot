@@ -47,4 +47,25 @@ describe("calc", () => {
     expect(tier(200)).toBe("platinum");
     expect(tier(50)).toBe("silver");
   });
+
+  it("split retained name", () => {
+    expect(tier(100)).toBe("gold");
+  });
+
+  it("split added part", () => {
+    expect(tier(10)).toBe("basic");
+  });
+
+  it("merged alpha", () => {
+    expect(total(1, 1)).toBe(1);
+    expect(total(2, 2)).toBe(4);
+  });
+
+  it.each([
+    [100, "gold"],
+    [10, "basic"],
+    [200, "gold"],
+  ])("maps tier by threshold %s", (amount, expected) => {
+    expect(tier(amount)).toBe(expected);
+  });
 });
