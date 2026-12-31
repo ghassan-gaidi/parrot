@@ -162,6 +162,7 @@ ignore_paths = ["vendor/**"]
 assertion_helpers = ["verify*"]
 cache = true            # incremental mutation cache (.parrot/cache.json)
 test_selection = true   # run only tests that call changed functions
+cargo_features = ["kv"] # pass --features to cargo for Rust runs (or all_features = true)
 
 [rules]
 PAR002 = "off"
@@ -183,6 +184,8 @@ line above it. To accept old findings in bulk, run
 | `parrot mcp` | Run a small stdio MCP server so coding agents can call Parrot. |
 | `--tui` | Browse findings, survivors, and mutants in an interactive terminal view. |
 | `--full-suite` | Run every test for each language instead of the narrowed scope. |
+| `--cargo-features <list>` | Add `--features` to Rust runs, so feature-gated tests compile. |
+| `--all-features` | Run Rust tests with `--all-features`. |
 | `--dry-run` | Print the mutant plan and run nothing. |
 | `--max-mutants N` | Cap mutation work. Default: `25`; `0` disables it. |
 | `--fail-on <policy>` | Exit `1` on `none`, `errors`, `findings` (default), or `survivors`. |

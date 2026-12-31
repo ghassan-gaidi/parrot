@@ -51,7 +51,8 @@ isolated baseline ──► mutants ──► confirm survivors ──► restor
 <li>Evaluate rules against added test functions and the cross-file production index.</li>
 <li>Generate mutants on added operators inside changed production functions.</li>
 <li>Run a baseline and the mutants in isolated copies, restoring every touched file.</li>
-<li>Emit stable terminal or JSON output and apply the exit-code policy.</li>
+<li>Emit the report (text, JSON, SARIF, GitHub, Markdown, or HTML) and apply the
+   exit-code policy.</li>
 </ol>
 <h2 id="modules">Modules</h2>
 <div class="table-wrap"><table>
@@ -179,7 +180,8 @@ ordering; only timings and raw test output vary between runs.</p>
 then implement test/function lowering in a new <code>src/ast/&lt;language&gt;.rs</code> module.
 Populate assertions, mocks, calls, normalized returns, and snapshot lines.</p>
 <p><strong>Runner.</strong> Extend runner detection with the project manifest and installed
-binary, add its command construction (including changed-file scope), and parse its
+binary, add its command construction (including changed-file scope and cargo
+feature flags in <code>Scope::features</code> / <code>Scope::all_features</code>), and parse its
 verbose or JSON output into passed/failed test names.</p>
 <p><strong>Rule.</strong> Add a function in <code>rules.rs</code>, call it from <code>evaluate</code>, and consume only
 IR plus diff evidence. Add a unit test and a fixture under <code>tests/fixtures/</code>.</p>

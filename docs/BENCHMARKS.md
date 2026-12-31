@@ -170,8 +170,10 @@ test skips itself when the fixture's `node_modules` is not installed.
   commit history need working-tree mode.
 - Rust macros expose arguments as token trees, so macro-internal calls and
   expected expressions are matched textually.
-- PAR002 treats meaningful boolean predicates such as `assert!(is_adult(18))` as
-  truthiness-only; this is conservative and intentional, but can be noisy.
+- PAR002 treats a bare boolean value (`assert!(flag)`, `assert!(x == true)`,
+  `is_some()`, `is_ok()`) as truthiness-only. Predicate calls and compound
+  boolean expressions such as `assert!(is_adult(18))`, `assert!(a && b)`, and
+  `assert!(x.starts_with("y"))` count as real checks.
 - PAR004 is a normalized-structure heuristic (exact normalized AST match, or
   matching shape plus shared identifiers). It requires the test to call the
   changed function, which limits false positives but can miss mirrored oracles

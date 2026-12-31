@@ -76,7 +76,7 @@ the same options.</p>
 <tr>
 <td><code>--format &lt;format&gt;</code></td>
 <td><code>text</code></td>
-<td><code>text</code>, <code>json</code>, <code>sarif</code>, <code>github</code>, or <code>markdown</code>. See <a href="#report-formats">Report formats</a>.</td>
+<td><code>text</code>, <code>json</code>, <code>sarif</code>, <code>github</code>, <code>markdown</code>, or <code>html</code>. See <a href="#report-formats">Report formats</a>.</td>
 </tr>
 <tr>
 <td><code>--static-only</code></td>
@@ -162,6 +162,16 @@ the same options.</p>
 <td><code>--no-test-selection</code></td>
 <td>off</td>
 <td>Do not narrow the scope to tests that call changed functions.</td>
+</tr>
+<tr>
+<td><code>--cargo-features &lt;FEATURES&gt;</code></td>
+<td>off</td>
+<td>Extra cargo features for Rust test runs, comma-separated or repeated (<code>cargo test --features a,b</code>). Compiles feature-gated tests.</td>
+</tr>
+<tr>
+<td><code>--all-features</code></td>
+<td>off</td>
+<td>Run Rust tests with <code>cargo test --all-features</code>. Cannot be combined with <code>--cargo-features</code>.</td>
 </tr>
 </tbody>
 </table></div>
@@ -305,6 +315,9 @@ test_selection = true
 full_suite = false
 # Re-run a survived mutant once to rule out a flaky pass
 confirm_survivors = true
+# Extra cargo features for Rust test runs (or use all_features = true)
+cargo_features = [&quot;kv&quot;]
+all_features = false
 
 # Skip changed files and tests by glob. `*` stays in one path segment,
 # `**` crosses segments.

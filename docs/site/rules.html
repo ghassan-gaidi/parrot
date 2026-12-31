@@ -145,7 +145,11 @@ assert result is not None
 assert result == {&quot;id&quot;: 1, &quot;name&quot;: &quot;Ada&quot;}
 </code></pre>
 <p>A test is exempt when it also contains a strong assertion or a snapshot
-assertion. Assertions with a concrete compared value are strong.</p>
+assertion. Assertions with a concrete compared value are strong. In Rust,
+<code>assert!(is_valid(input))</code>, <code>assert!(a &amp;&amp; b)</code>, and other predicate calls or
+compound boolean expressions count as strong checks; bare values
+(<code>assert!(flag)</code>, <code>assert!(ok == true)</code>) and <code>is_some()</code>/<code>is_ok()</code>-style calls
+stay truthiness-only.</p>
 <h2 id="par003-mocking-the-changed-function">PAR003 — Mocking the changed function</h2>
 <p><strong>Severity:</strong> error</p>
 <p>Triggers when a test mocks a production function changed in this diff and then
@@ -257,8 +261,9 @@ paired with the new assertion of the same kind and does not count as removed.</p
 -    expect(verify(token)).toBe(false);
 -  });
 </code></pre>
-<p>When the diff is a normal refactor, suppress with <code>parrot-ignore PAR009</code> or set
-<code>PAR009 = "off"</code> in <code>.parrot.toml</code>.</p>
+<p>When the diff is a normal refactor, suppress with <code>parrot-ignore PAR009</code> above
+the test, add the old test name to <code>ignore_tests</code>, or set <code>PAR009 = "off"</code> in
+<code>.parrot.toml</code>.</p>
 <h2 id="par010-mock-only-test">PAR010 - Mock-only test</h2>
 <p><strong>Severity:</strong> error</p>
 <p>Triggers when a test creates mocks and every call it makes targets one of those
@@ -277,7 +282,9 @@ without adding tests:</p>
 PAR011 = &quot;warning&quot;
 </code></pre>
 <p>Some pull requests are pure refactors, which is why this rule is off by
-default. Its message names the changed function.</p>
+default. Its message names the changed function. Accept one refactor with
+<code>// parrot-ignore PAR011 reason</code> on or above the first added line of the
+function.</p>
 <h2 id="suppressing-a-finding">Suppressing a finding</h2>
 <p>Add a comment on the finding's line or directly above it:</p>
 <pre><code class="language-ts">// parrot-ignore PAR004 literal comes from the published price list

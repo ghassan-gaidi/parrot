@@ -6,7 +6,25 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `--cargo-features <FEATURES>` (comma-separated or repeated) and
+  `--all-features`, plus `cargo_features = [...]` and `all_features = true` in
+  `.parrot.toml`. They add `--features` / `--all-features` to Rust baseline,
+  compile, and mutant commands so feature-gated tests compile. This addresses
+  the 8 scope-caused false survivors in the real-PR study, whose tests needed
+  the `kv` features.
+
 ### Fixed
+
+- PAR002 no longer reports Rust `assert!(predicate(...))` or compound boolean
+  conditions (`assert!(a && b)`) as truthiness-only checks. Bare values and
+  `is_some()`/`is_ok()`-style calls stay weak. This removes a common Rust
+  noise source and lets Parrot pass its own static audit.
+- Rust production-function extraction no longer treats every attribute that
+  contains the word `test` as a test marker (for example
+  `#[cfg(feature = "testing")]`), and functions inside a `#[cfg(test)]` module
+  are now classified as test-only code instead of production code.
 
 - Mutation cache: a `--full-suite` run (and any run whose scope is the whole
   suite, plus Rust `--lib` unit tests that run with an integration target) now

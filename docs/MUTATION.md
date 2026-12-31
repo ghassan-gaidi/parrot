@@ -73,6 +73,15 @@ not the only tests that cover a changed function. If the narrowed scope still
 misses tests, use `--full-suite` (or `full_suite = true`) to run every test for
 the language.
 
+**Rust features.** Cargo tests behind a feature flag are not compiled by a
+default `cargo test` run. When the changed code or its tests need optional
+features, pass `--cargo-features a,b` (or `--all-features`) to add
+`--features a,b` (or `--all-features`) to the baseline, compile, and mutant
+commands, or set `cargo_features = ["a", "b"]` / `all_features = true` in
+`.parrot.toml`. In the real-PR study, all 8 scope-caused false survivors came
+from tests behind the `kv` features and disappeared in the full-suite run that
+enabled them.
+
 **Incremental cache.** Each mutant result is stored in `.parrot/cache.json`
 (add `.parrot/` to `.gitignore`) under a key built from the language, file,
 byte range, operator, replacement, a hash of the mutated file's source, and a
@@ -147,4 +156,5 @@ Survivors are not automatically defects: a survivor may be an equivalent mutant,
 an intentionally unconstrained edge case, or a real missing test. Start with the
 reported line and the passing tests, add a focused assertion, and rerun. Use
 `--full-suite` when you suspect the narrowed test scope missed a test that
-covers the changed function.
+covers the changed function, or `--cargo-features` / `--all-features` when the
+project gates tests or code behind cargo features.

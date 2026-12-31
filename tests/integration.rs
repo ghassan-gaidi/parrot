@@ -603,6 +603,69 @@ fn mutation_cache_reuses_results_on_repeat_run() {
 }
 
 #[test]
+fn cargo_features_enable_feature_gated_tests_for_mutation() {
+    let repo = Repo::staged("rust_features", false);
+    let base_args = [
+        "check",
+        "--format",
+        "json",
+        "--max-mutants",
+        "4",
+        "--fail-on",
+        "none",
+    ];
+
+    // Default features: only adds_zero runs, and it passes with the mutated
+    // operator, so the mutants survive.
+    let out = repo.run(&base_args);
+    let v = json(&out);
+    assert_eq!(v["summary"]["baseline_failed"], false, "{v}");
+    assert!(
+        v["summary"]["survived"].as_u64().unwrap() >= 1,
+        "default build should report survivors: {v}"
+    );
+
+    // Enabling the `extra` feature compiles the feature-gated test, which kills
+    // every mutant. The cache key must change with the feature set too.
+    let out = repo.run(&[
+        "check",
+        "--format",
+        "json",
+        "--max-mutants",
+        "4",
+        "--fail-on",
+        "none",
+        "--cargo-features",
+        "extra",
+    ]);
+    let v = json(&out);
+    assert_eq!(v["summary"]["baseline_failed"], false, "{v}");
+    assert_eq!(v["summary"]["cached"], 0, "{v}");
+    assert_eq!(
+        v["summary"]["survived"], 0,
+        "feature-gated test should kill all mutants: {v}"
+    );
+    assert!(v["summary"]["killed"].as_u64().unwrap() >= 1, "{v}");
+    assert!(
+        v["mutation"][0]["command"]
+            .as_str()
+            .unwrap()
+            .contains("--features extra"),
+        "{v}"
+    );
+
+    // Conflicting flags are a usage error.
+    let bad = repo.run(&[
+        "check",
+        "--static-only",
+        "--cargo-features",
+        "extra",
+        "--all-features",
+    ]);
+    assert_eq!(bad.status.code(), Some(2));
+}
+
+#[test]
 fn inline_ignore_comment_suppresses_par009_and_par011() {
     // PAR009: a `parrot-ignore PAR009` comment above a weakened test accepts it.
     let repo = Repo::staged("cheats", false);

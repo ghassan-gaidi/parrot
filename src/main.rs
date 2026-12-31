@@ -95,6 +95,14 @@ struct Cli {
     /// Report a survivor after one passing run (skip the confirmation re-run)
     #[arg(long, global = true)]
     no_confirm_survivors: bool,
+
+    /// Extra cargo features for Rust test runs (comma-separated, repeatable)
+    #[arg(long, global = true, value_name = "FEATURES", value_delimiter = ',')]
+    cargo_features: Vec<String>,
+
+    /// Run Rust tests with --all-features
+    #[arg(long, global = true)]
+    all_features: bool,
 }
 
 #[derive(Subcommand)]
@@ -195,6 +203,8 @@ fn main() {
         no_test_selection: cli.no_test_selection,
         full_suite: cli.full_suite,
         confirm_survivors: !cli.no_confirm_survivors,
+        cargo_features: cli.cargo_features,
+        all_features: cli.all_features,
     };
 
     match parrot::run(options) {

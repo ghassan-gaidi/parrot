@@ -50,6 +50,10 @@ pub struct Options {
     pub full_suite: bool,
     /// Repeat a survived mutant once before reporting it (default true).
     pub confirm_survivors: bool,
+    /// Extra cargo features for Rust test runs.
+    pub cargo_features: Vec<String>,
+    /// Run Rust tests with `--all-features`.
+    pub all_features: bool,
 }
 
 struct FileAnalysis {
@@ -74,6 +78,16 @@ pub fn run(options: Options) -> Result<Report> {
     let use_test_selection = !options.no_test_selection && config.test_selection.unwrap_or(true);
     let full_suite = options.full_suite || config.full_suite.unwrap_or(false);
     let confirm_survivors = options.confirm_survivors && config.confirm_survivors.unwrap_or(true);
+    let all_features = options.all_features || config.all_features.unwrap_or(false);
+    let mut cargo_features: Vec<String> = options.cargo_features.clone();
+    cargo_features.extend(config.cargo_features.iter().cloned());
+    cargo_features.retain(|f| !f.is_empty());
+    if all_features && !cargo_features.is_empty() {
+        return Err(anyhow::anyhow!(
+            "--all-features cannot be combined with --cargo-features or cargo_features"
+        ));
+    }
+    config::validate_cargo_features(&cargo_features)?;
     let fail_on = if options.fail_on_survivors {
         FailOn::Survivors
     } else {
@@ -455,6 +469,12 @@ pub fn run(options: Options) -> Result<Report> {
                 filter,
                 target: target.clone(),
                 include_lib,
+                features: if language == Language::Rust {
+                    cargo_features.clone()
+                } else {
+                    Vec::new()
+                },
+                all_features: language == Language::Rust && all_features,
             };
             let scope_key =
                 scope_fingerprint(&repo, new_rev.as_deref(), &scope, language, project.kind);
@@ -714,11 +734,13 @@ fn scope_fingerprint(
     files.sort();
     files.dedup();
     let mut material = format!(
-        "{}|{}|{:?}|{:?}|{}",
+        "{}|{}|{:?}|{:?}|{}|{}|{}",
         language.name(),
         runner.as_str(),
         scope.filter,
         scope.target,
+        scope.features.join(","),
+        scope.all_features,
         files.len()
     );
     for path in &files {

@@ -494,7 +494,22 @@ fn classify_condition_text(cond: &str) -> (AssertionKind, Option<String>) {
     if c == "true" || c == "false" {
         return (AssertionKind::Truthy, None);
     }
-    if c.contains("<") || c.contains(">") || c.contains("!=") || c.contains(".contains(") {
+    // `x == true`, `x == false`, `x != true`, `x != false` are truthiness-only
+    // checks, not value comparisons.
+    let compact: String = c.chars().filter(|ch| !ch.is_whitespace()).collect();
+    let compares_bool = ["==true", "==false", "!=true", "!=false"]
+        .iter()
+        .any(|p| compact.contains(p));
+    if c.contains("<")
+        || c.contains(">")
+        || (c.contains("!=") && !compares_bool)
+        || c.contains(".contains(")
+    {
+        return (AssertionKind::General, None);
+    }
+    // A predicate call or compound boolean expression checks real behavior,
+    // not just existence (`assert!(is_valid(input))`, `assert!(a && b)`).
+    if !compares_bool && (c.contains("&&") || c.contains("||") || c.contains('(')) {
         return (AssertionKind::General, None);
     }
     (AssertionKind::Truthy, None)
@@ -567,6 +582,37 @@ pub fn extract_functions(file: &ParsedFile) -> Vec<FunctionSpan> {
     out
 }
 
+/// Is a `#[cfg(test)]` attribute (not `#[cfg(feature = "testing")]` or similar)?
+fn is_cfg_test_attribute(attr: &str) -> bool {
+    let inner = attr
+        .trim()
+        .trim_start_matches("#[")
+        .trim_end_matches(']')
+        .trim();
+    let Some(rest) = inner.strip_prefix("cfg(") else {
+        return false;
+    };
+    rest.trim_end_matches(')')
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .any(|word| word == "test")
+}
+
+/// Is this function nested in a module or impl block marked `#[cfg(test)]`?
+fn enclosed_in_cfg_test(node: Node<'_>, src: &[u8]) -> bool {
+    let mut current = node.parent();
+    while let Some(parent) = current {
+        if matches!(parent.kind(), "mod_item" | "impl_item")
+            && attributes(parent, src)
+                .iter()
+                .any(|(_, a)| is_cfg_test_attribute(a))
+        {
+            return true;
+        }
+        current = parent.parent();
+    }
+    false
+}
+
 fn collect_functions(node: Node<'_>, src: &[u8], out: &mut Vec<FunctionSpan>) {
     for i in 0..node.named_child_count() {
         let Some(child) = node.named_child(i as u32) else {
@@ -574,12 +620,12 @@ fn collect_functions(node: Node<'_>, src: &[u8], out: &mut Vec<FunctionSpan>) {
         };
         if child.kind() == "function_item" {
             let attrs = attributes(child, src);
-            let is_test = attrs.iter().any(|(_, a)| {
-                a.contains("test")
-                    || a.contains("rstest")
-                    || a.contains("quickcheck")
-                    || a.contains("proptest")
-            });
+            // Only real test markers, or an enclosing `#[cfg(test)]` module,
+            // make a function test-only. A blanket "contains test" check also
+            // matched `#[cfg(feature = "testing")]` and hid production code
+            // from mutation and PAR003/PAR004/PAR011.
+            let is_test =
+                attrs.iter().any(|(_, a)| is_test_attribute(a)) || enclosed_in_cfg_test(child, src);
             if let Some(body) = child.child_by_field_name("body") {
                 let mut returns = Vec::new();
                 let mut raw_returns = Vec::new();
@@ -674,6 +720,68 @@ fn tail_expression<'a>(body: Node<'a>, _src: &[u8]) -> Option<Node<'a>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn classifies_cfg_test_and_feature_gated_functions() {
+        let src = r#"
+#[cfg(feature = "testing")]
+pub fn gated_by_feature() -> i32 {
+    1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn local_helper() -> i32 {
+        2
+    }
+
+    #[test]
+    fn works() {
+        assert_eq!(gated_by_feature(), 1);
+    }
+}
+"#;
+        let parsed = ParsedFile::parse(src, Language::Rust).unwrap();
+        let funcs = parsed.extract_functions();
+        let by = |name: &str| funcs.iter().find(|f| f.name == name).unwrap();
+        assert!(
+            !by("gated_by_feature").is_test,
+            "a feature-gated production function is not a test"
+        );
+        assert!(
+            by("tests::local_helper").is_test,
+            "a helper inside a #[cfg(test)] module is test-only code"
+        );
+        assert!(by("tests::works").is_test);
+    }
+
+    #[test]
+    fn predicate_calls_are_stronger_than_truthiness() {
+        for cond in ["is_valid(input)", "a && b", "a || b", "!is_empty(x)"] {
+            assert_eq!(
+                classify_condition_text(cond).0,
+                AssertionKind::General,
+                "{cond}"
+            );
+        }
+        for cond in ["flag", "ok == true", "ok != false"] {
+            assert_eq!(
+                classify_condition_text(cond).0,
+                AssertionKind::Truthy,
+                "{cond}"
+            );
+        }
+        assert_eq!(
+            classify_condition_text("found.is_some()").0,
+            AssertionKind::Defined
+        );
+        assert_eq!(
+            classify_condition_text("result.is_ok()").0,
+            AssertionKind::IsOk
+        );
+    }
 
     #[test]
     fn detects_tautology_and_ignore_directive() {
