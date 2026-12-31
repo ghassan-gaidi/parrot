@@ -60,7 +60,7 @@ struct App<'a> {
 }
 
 fn survivors(report: &Report) -> Vec<(&RunOutcome, &MutantResult)> {
-    report
+    let mut out: Vec<(&RunOutcome, &MutantResult)> = report
         .mutation
         .iter()
         .flat_map(|run| {
@@ -69,7 +69,10 @@ fn survivors(report: &Report) -> Vec<(&RunOutcome, &MutantResult)> {
                 .filter(|r| r.status == MutantStatus::Survived)
                 .map(move |r| (run, r))
         })
-        .collect()
+        .collect();
+    // Same review order as text/markdown/HTML reports.
+    out.sort_by_key(|(_, r)| r.survivor_group.map_or(2, |g| g.rank()));
+    out
 }
 
 fn results(report: &Report) -> Vec<(&RunOutcome, &MutantResult)> {

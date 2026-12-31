@@ -257,9 +257,12 @@ paired with the new assertion of the same kind and does not count as removed.
 -  });
 ```
 
-When the diff is a normal refactor, suppress with `parrot-ignore PAR009` above
-the test, add the old test name to `ignore_tests`, or set `PAR009 = "off"` in
-`.parrot.toml`.
+A removed test is reported at the line it had in the base revision, and the
+snippet quotes that line of the old file (also for a deleted test file). There
+is no line left in the new file where a `parrot-ignore` comment could sit, so
+for removed tests add the old test name to `ignore_tests` or use a baseline
+file. For a weakened test, put `parrot-ignore PAR009` above the test, add the
+name to `ignore_tests`, or set `PAR009 = "off"` in `.parrot.toml`.
 
 ## PAR010 - Mock-only test
 

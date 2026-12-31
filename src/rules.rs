@@ -393,6 +393,7 @@ pub fn par009_deleted_or_weakened(
     old_tests: &[TestFn],
     new_tests: &[TestFn],
     moved_tests: &std::collections::HashSet<String>,
+    old_source_lines: &[String],
     source_lines: &[String],
 ) -> Vec<Finding> {
     let file_str = file.to_string_lossy().replace('\\', "/");
@@ -419,16 +420,20 @@ pub fn par009_deleted_or_weakened(
                 // A test that now exists in another changed test file was
                 // moved (for example a file split), not removed.
                 if !renamed && !moved_tests.contains(&old.name) {
+                    // The test no longer exists, so point at the line it had in
+                    // the base revision and quote that line.
                     out.push(Finding {
                         rule: "PAR009".into(),
                         severity: Severity::Warning,
                         file: file_str.clone(),
-                        line: 1,
+                        line: old.start_line,
                         test: old.name.clone(),
                         message: format!("test '{}' was removed in this diff", old.name),
                         suggestion: "restore the test, or explain the removal in the pull request"
                             .into(),
-                        snippet: None,
+                        snippet: old_source_lines
+                            .get(old.start_line.saturating_sub(1))
+                            .map(|s| s.trim().to_string()),
                     });
                 }
             }
@@ -799,10 +804,32 @@ mod tests {
             test_fn("unrelated new test", 70, 1),
         ];
         let moved = std::collections::HashSet::new();
-        let findings =
-            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+        let old_lines: Vec<String> = (1..=30)
+            .map(|n| {
+                if n == 30 {
+                    "  it(\"really removed test\", () => {".to_string()
+                } else {
+                    format!("line {n}")
+                }
+            })
+            .collect();
+        let findings = par009_deleted_or_weakened(
+            Path::new("tests/t.test.ts"),
+            &old,
+            &new,
+            &moved,
+            &old_lines,
+            &[],
+        );
         assert_eq!(findings.len(), 1, "{findings:?}");
         assert!(findings[0].message.contains("really removed test"));
+        // The finding points at the base-revision line, not line 1.
+        assert_eq!(findings[0].line, 30, "{findings:?}");
+        assert_eq!(
+            findings[0].snippet.as_deref(),
+            Some("it(\"really removed test\", () => {"),
+            "{findings:?}"
+        );
     }
 
     #[test]
@@ -819,7 +846,7 @@ mod tests {
         )];
         let moved = std::collections::HashSet::new();
         let findings =
-            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[], &[]);
         assert!(findings.is_empty(), "{findings:?}");
     }
 
@@ -852,18 +879,18 @@ mod tests {
         let old = vec![with("caps total time", 10, &["a", "b"])];
         let new = vec![with("caps total time", 10, &["a&&b"])];
         let findings =
-            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[], &[]);
         assert!(findings.is_empty(), "{findings:?}");
         // A really dropped assertion is still reported.
         let old = vec![with("caps total time", 10, &["a", "b", "c"])];
         let findings =
-            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[], &[]);
         assert_eq!(findings.len(), 1, "{findings:?}");
         // `a` is not contained in `abc` as a whole expression.
         let old = vec![with("caps total time", 10, &["a", "b"])];
         let new = vec![with("caps total time", 10, &["abc&&b"])];
         let findings =
-            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[], &[]);
         assert_eq!(findings.len(), 1, "{findings:?}");
         // A modified assertion of the same kind next to a merged pair (like
         // `throwsAsync` with a new timeout value) is not a weakening.
@@ -905,7 +932,7 @@ mod tests {
             ],
         )];
         let findings =
-            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[]);
+            par009_deleted_or_weakened(Path::new("tests/t.test.ts"), &old, &new, &moved, &[], &[]);
         assert!(findings.is_empty(), "{findings:?}");
     }
 

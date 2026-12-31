@@ -197,6 +197,10 @@ reused from the cache, and <code>summary.cached</code> counts them.</p>
 </tr>
 </tbody>
 </table></div>
+<p>Text, Markdown, HTML, and TUI views list survivors in that group order
+(<code>no_coverage</code> first) and print a count line such as
+<code>groups   1 no_coverage · 2 needs_test</code>. JSON keeps the generation order; each
+survivor has its own <code>survivor_group</code> value.</p>
 <h2 id="dry-run">Dry run</h2>
 <p>Use <code>--dry-run</code> to review the plan without starting a test process:</p>
 <pre><code class="language-sh">parrot diff main..HEAD --dry-run

@@ -266,7 +266,9 @@ The shape below is abridged; comments are for readability only.
 `baseline_failed` in JSON; text output prints the uppercase form. `runner` is
 one of `cargo`, `vitest`, `jest`, `pytest`, or `unknown`. A survived mutant
 also has `survivor_group`: `no_coverage` (no test calls the changed function)
-or `needs_test` (tests call it, but none pin the mutated behavior).
+or `needs_test` (tests call it, but none pin the mutated behavior). Text,
+Markdown, HTML, and TUI reports order survivors by group (`no_coverage` first)
+and add a group count line; the JSON array keeps generation order.
 
 In a dry run, `planned_mutants` contains the plan and `mutation` is empty.
 

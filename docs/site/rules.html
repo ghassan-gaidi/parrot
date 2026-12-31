@@ -261,9 +261,12 @@ paired with the new assertion of the same kind and does not count as removed.</p
 -    expect(verify(token)).toBe(false);
 -  });
 </code></pre>
-<p>When the diff is a normal refactor, suppress with <code>parrot-ignore PAR009</code> above
-the test, add the old test name to <code>ignore_tests</code>, or set <code>PAR009 = "off"</code> in
-<code>.parrot.toml</code>.</p>
+<p>A removed test is reported at the line it had in the base revision, and the
+snippet quotes that line of the old file (also for a deleted test file). There
+is no line left in the new file where a <code>parrot-ignore</code> comment could sit, so
+for removed tests add the old test name to <code>ignore_tests</code> or use a baseline
+file. For a weakened test, put <code>parrot-ignore PAR009</code> above the test, add the
+name to <code>ignore_tests</code>, or set <code>PAR009 = "off"</code> in <code>.parrot.toml</code>.</p>
 <h2 id="par010-mock-only-test">PAR010 - Mock-only test</h2>
 <p><strong>Severity:</strong> error</p>
 <p>Triggers when a test creates mocks and every call it makes targets one of those

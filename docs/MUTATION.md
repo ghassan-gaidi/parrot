@@ -117,6 +117,11 @@ Each survivor has a group (`survivor_group` in JSON):
 | `no_coverage` | No test in the repository calls the changed function. Start here. |
 | `needs_test` | Tests call the function, but none of them pins the mutated behavior. |
 
+Text, Markdown, HTML, and TUI views list survivors in that group order
+(`no_coverage` first) and print a count line such as
+`groups   1 no_coverage · 2 needs_test`. JSON keeps the generation order; each
+survivor has its own `survivor_group` value.
+
 ## Dry run
 
 Use `--dry-run` to review the plan without starting a test process:

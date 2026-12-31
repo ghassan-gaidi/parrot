@@ -15,8 +15,18 @@ and this project uses [Semantic Versioning](https://semver.org/).
   the 8 scope-caused false survivors in the real-PR study, whose tests needed
   the `kv` features.
 
+### Changed
+
+- Survivor grouping: text, Markdown, HTML, and TUI views now list survivors
+  ordered by group (`no_coverage` first, then `needs_test`) and print a group
+  count line, for example `1 no_coverage · 2 needs_test`. JSON keeps generation
+  order and still tags each survivor with `survivor_group`.
+
 ### Fixed
 
+- PAR009 findings for removed tests now point at the line the test had in the
+  base revision and quote that line, instead of always reporting line 1 with no
+  snippet. This also applies to deleted test files.
 - PAR002 no longer reports Rust `assert!(predicate(...))` or compound boolean
   conditions (`assert!(a && b)`) as truthiness-only checks. Bare values and
   `is_some()`/`is_ok()`-style calls stay weak. This removes a common Rust

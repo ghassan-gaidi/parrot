@@ -492,11 +492,18 @@ fn cheat_rules_cover_par006_to_par010() {
         findings_for(&v, "clean control").is_empty(),
         "clean control was flagged: {v}"
     );
+    let removed = findings_for_rule(&v, "PAR009")
+        .into_iter()
+        .find(|f| f["test"].as_str().unwrap().contains("removed test"))
+        .expect("removed test not reported");
+    // `removed test` was at line 5 in the base revision; not line 1.
+    assert_eq!(removed["line"], 5, "removed test line: {v}");
     assert!(
-        findings_for_rule(&v, "PAR009")
-            .iter()
-            .any(|f| f["test"].as_str().unwrap().contains("removed test")),
-        "removed test not reported: {v}"
+        removed["snippet"]
+            .as_str()
+            .unwrap()
+            .contains("removed test"),
+        "removed test snippet should quote the old line: {v}"
     );
     assert!(
         findings_for_rule(&v, "PAR009")
