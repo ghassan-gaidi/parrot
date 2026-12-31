@@ -37,6 +37,27 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Test
         run: cargo test
+  dogfood:
+    name: dogfood (static audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build parrot
+        run: cargo build --locked
+      - name: Audit this change with parrot
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            range="origin/$BASE_REF...HEAD"
+          else
+            range="HEAD~1..HEAD"
+          fi
+          ./target/debug/parrot diff "$range" --static-only --fail-on findings
   docs:
     name: docs site
     runs-on: ubuntu-latest
