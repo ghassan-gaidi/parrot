@@ -27,6 +27,10 @@ file is needed to start.</p>
 <ul>
 <li><strong>Audit the diff.</strong> Finds tests with no real assertions, mock-only tests,
   tautologies, skipped tests, and tests removed or weakened in the change.</li>
+<li><strong>Track test changes.</strong> A renamed test, a test moved to another changed test
+  file, a split or merged test, and a changed parameterized case are not
+  reported as removed. A moved test that loses assertions is reported as
+  weakened at its new file and line.</li>
 <li><strong>Break the change.</strong> Mutation testing changes comparisons, guards,
   conditions, returns, and arithmetic in your changed code, then runs your
   tests. If the tests still pass, Parrot reports a <strong>surviving mutant</strong>: proof
@@ -100,7 +104,9 @@ for CI and reports. Agents can call Parrot through <code>parrot mcp</code> (a sm
 stdio MCP server).</p>
 <p>Survivors are re-checked with one repeat run, so a flaky pass is not reported
 as a gap. Each survivor is grouped as <code>no test calls this function</code> or
-<code>tests call this function, but none pin this behavior</code>.</p>
+<code>tests call this function, but none pin this behavior</code>. Reports list the first
+group before the second and show the counts (for example
+<code>1 no_coverage · 2 needs_test</code>).</p>
 <h2 id="works-with-your-stack">Works with your stack</h2>
 <div class="table-wrap"><table>
 <thead>
