@@ -603,6 +603,102 @@ fn mutation_cache_reuses_results_on_repeat_run() {
 }
 
 #[test]
+fn inline_ignore_comment_suppresses_par009_and_par011() {
+    // PAR009: a `parrot-ignore PAR009` comment above a weakened test accepts it.
+    let repo = Repo::staged("cheats", false);
+    let test_file = repo.path().join("src/calc.test.ts");
+    let content = fs::read_to_string(&test_file).unwrap();
+    let patched = content.replace(
+        "  it(\"weakened test\", () => {",
+        "  // parrot-ignore PAR009 intentional refactor\n  it(\"weakened test\", () => {",
+    );
+    assert_ne!(content, patched);
+    fs::write(&test_file, patched).unwrap();
+    let out = repo.run(&["check", "--static-only", "--format", "json"]);
+    let v = json(&out);
+    assert!(
+        findings_for_rule(&v, "PAR009")
+            .iter()
+            .all(|f| !f["test"].as_str().unwrap().contains("weakened test")),
+        "inline ignore did not suppress PAR009: {v}"
+    );
+    assert!(
+        findings_for_rule(&v, "PAR009")
+            .iter()
+            .any(|f| f["test"].as_str().unwrap().contains("removed test")),
+        "other PAR009 findings must stay: {v}"
+    );
+    assert!(v["summary"]["suppressed_findings"].as_u64().unwrap() >= 1);
+
+    // PAR011: a comment above the changed line accepts the production-only change.
+    let repo = Repo::staged("prod_only", false);
+    fs::write(
+        repo.path().join(".parrot.toml"),
+        "[rules]\nPAR011 = \"warning\"\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.path().join("src/lib.rs"),
+        "pub fn value() -> i32 {\n    // parrot-ignore PAR011 pure refactor\n    2 // touched\n}\n",
+    )
+    .unwrap();
+    let out = repo.run(&["check", "--static-only", "--format", "json"]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "inline ignore should accept PAR011\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v = json(&out);
+    assert!(findings_for_rule(&v, "PAR011").is_empty(), "{v}");
+    assert!(v["summary"]["suppressed_findings"].as_u64().unwrap() >= 1);
+}
+
+#[test]
+fn writing_baseline_after_loading_preserves_accepted_entries() {
+    let repo = Repo::staged("typescript", true);
+    let out = repo.run(&[
+        "diff",
+        "HEAD~1..HEAD",
+        "--static-only",
+        "--format",
+        "json",
+        "--write-baseline",
+        "baseline.json",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    let original: Value =
+        serde_json::from_str(&fs::read_to_string(repo.path().join("baseline.json")).unwrap())
+            .unwrap();
+    let original_entries = original["entries"].as_array().unwrap().clone();
+    assert!(!original_entries.is_empty());
+
+    // Accept the baseline and rewrite it in the same run: nothing new is found,
+    // so the rewritten file must still hold the accepted entries.
+    let out = repo.run(&[
+        "diff",
+        "HEAD~1..HEAD",
+        "--static-only",
+        "--format",
+        "json",
+        "--baseline",
+        "baseline.json",
+        "--write-baseline",
+        "updated.json",
+    ]);
+    assert_eq!(out.status.code(), Some(0));
+    let updated: Value =
+        serde_json::from_str(&fs::read_to_string(repo.path().join("updated.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        updated["entries"],
+        Value::Array(original_entries),
+        "rewriting a loaded baseline dropped accepted entries: {updated}"
+    );
+}
+
+#[test]
 fn full_suite_cache_invalidates_when_tests_change() {
     let repo = Repo::staged("rust_mutation", false);
     let args = [
