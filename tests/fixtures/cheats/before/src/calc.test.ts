@@ -19,4 +19,9 @@ describe("calc", () => {
     expect(tier(200)).toBe("platinum");
     expect(tier(50)).toBe("silver");
   });
+
+  it("handles throttled retry budget", () => {
+    expect(tier(300)).toBe("diamond");
+    expect(tier(10)).toBe("bronze");
+  });
 });

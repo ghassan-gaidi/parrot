@@ -250,7 +250,9 @@ words of the shorter name are shared (at least two); word forms such as
 whose name shares no words with the old name also counts when the test body
 is unchanged: the old body has at least two lines with code, at least 80% of
 its lines remain in a new test, and that new test does not already match
-another old test by name. Fewer assertions are not
+another old test by name. A test moved to another changed test file also counts
+as a move when its new name is similar or its body is unchanged, even when
+both the file and the name changed. Fewer assertions are not
 reported when the old expressions all survive inside new combined assertions,
 for example `t.true(a); t.true(b)` merged into `t.true(a && b)`. An assertion
 whose expression was only edited (for example a timeout value changed) is

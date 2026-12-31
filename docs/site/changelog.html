@@ -49,7 +49,9 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li>PAR009 no longer reports a renamed test as removed when the new name is a
   different word form (<code>token</code>/<code>tokens</code>, <code>rejects</code>/<code>rejected</code>) or is fully
   reworded but keeps the old test body. A new test that matches another old
-  test by exact name is never taken as the rename target.</li>
+  test by exact name is never taken as the rename target. The same checks now
+  look across other changed test files, so a test that was both moved to
+  another file and renamed is not reported as removed.</li>
 <li>PAR009 findings for removed tests now point at the line the test had in the
   base revision and quote that line, instead of always reporting line 1 with no
   snippet. This also applies to deleted test files.</li>

@@ -168,6 +168,44 @@ pub fn run(options: Options) -> Result<Report> {
     let mut findings: Vec<Finding> = Vec::new();
     let mut suppressed_findings = 0usize;
     let base_rev = base_revision(&options.mode);
+    // New test names in each changed file, used to recognize a test that was
+    // moved to another changed test file, with or without a rename. A name
+    // that already existed in the source file's base revision is not new.
+    let mut cross_file_tests: Vec<(PathBuf, rules::NewTestCandidate)> = Vec::new();
+    if config.rule("PAR009") != Some(RuleSetting::Off) {
+        if let Some(base) = base_rev.as_deref() {
+            for analysis in &analyses {
+                let old_path = analysis
+                    .diff
+                    .old_path
+                    .as_deref()
+                    .unwrap_or(&analysis.diff.path);
+                let old_names: std::collections::HashSet<String> = repo
+                    .read_at(base, old_path)
+                    .and_then(|src| ParsedFile::parse(&src, analysis.parsed.language).ok())
+                    .map(|parsed| parsed.extract_tests().into_iter().map(|t| t.name).collect())
+                    .unwrap_or_default();
+                let lines: Vec<String> = analysis
+                    .parsed
+                    .source
+                    .lines()
+                    .map(|l| l.to_string())
+                    .collect();
+                for test in analysis.parsed.extract_tests() {
+                    if test.name.starts_with("<anonymous") || old_names.contains(&test.name) {
+                        continue;
+                    }
+                    cross_file_tests.push((
+                        analysis.diff.path.clone(),
+                        rules::NewTestCandidate {
+                            name: test.name.clone(),
+                            body: rules::test_body_lines(test.start_line, test.end_line, &lines),
+                        },
+                    ));
+                }
+            }
+        }
+    }
     for analysis in &analyses {
         let source_lines: Vec<String> = analysis
             .parsed
@@ -217,13 +255,19 @@ pub fn run(options: Options) -> Result<Report> {
                         let new_tests = analysis.parsed.extract_tests();
                         let old_source_lines: Vec<String> =
                             old_src.lines().map(|l| l.to_string()).collect();
-                        for finding in rules::par009_deleted_or_weakened(
+                        let other_new_tests: Vec<rules::NewTestCandidate> = cross_file_tests
+                            .iter()
+                            .filter(|(path, _)| path != &analysis.diff.path)
+                            .map(|(_, candidate)| candidate.clone())
+                            .collect();
+                        for finding in rules::par009_deleted_or_weakened_with_moves(
                             &analysis.diff.path,
                             &old_tests,
                             &new_tests,
                             &moved_tests,
                             &old_source_lines,
                             &source_lines,
+                            &other_new_tests,
                         ) {
                             if config.ignores_test(&finding.test) {
                                 continue;
@@ -250,6 +294,10 @@ pub fn run(options: Options) -> Result<Report> {
     // PAR009 for deleted test files (which do not appear in `analyses`).
     if config.rule("PAR009") != Some(RuleSetting::Off) {
         if let Some(base) = base_rev.as_deref() {
+            let all_new_tests: Vec<rules::NewTestCandidate> = cross_file_tests
+                .iter()
+                .map(|(_, candidate)| candidate.clone())
+                .collect();
             for diff in &diffs {
                 if diff.kind != git::ChangeKind::Deleted || !git::is_test_path(&diff.path) {
                     continue;
@@ -266,13 +314,14 @@ pub fn run(options: Options) -> Result<Report> {
                 let old_tests = old_parsed.extract_tests();
                 let old_source_lines: Vec<String> =
                     old_src.lines().map(|l| l.to_string()).collect();
-                for finding in rules::par009_deleted_or_weakened(
+                for finding in rules::par009_deleted_or_weakened_with_moves(
                     &diff.path,
                     &old_tests,
                     &[],
                     &moved_tests,
                     &old_source_lines,
                     &[],
+                    &all_new_tests,
                 ) {
                     if config.ignores_test(&finding.test) {
                         continue;
