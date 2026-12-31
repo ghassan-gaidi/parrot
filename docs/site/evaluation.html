@@ -403,9 +403,11 @@ real-PR result is smaller and noisier, and exposes the limitation below.</p>
 <li>Mutation mode scopes Rust runs to the changed test files (plus library unit
   tests when the scope is one integration test file) with default features.
   Tests behind feature flags or in other test targets are not run, which
-  produced 8 of the 17 survivors above (all false). The same risk applies to
-  JavaScript and Python when no test file changed and call-based test
-  selection does not find the tests.</li>
+  produced 8 of the 17 survivors above (all false). Pass <code>--cargo-features</code> or
+  <code>--all-features</code> (or <code>cargo_features</code> / <code>all_features</code> in <code>.parrot.toml</code>) to
+  compile feature-gated tests; the numbers above were measured without them.
+  The same risk applies to JavaScript and Python when no test file changed and
+  call-based test selection does not find the tests.</li>
 <li>Two <code>ofetch</code> PRs could not be measured because their baseline tests fail on
   Node 24 in the evaluation environment; they are listed in <code>sample.json</code>.</li>
 <li>The harness uses the GitHub search API and a shallow clone per repository;

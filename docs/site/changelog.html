@@ -28,8 +28,41 @@
 The format follows <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a>
 and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <h2 id="unreleased">[Unreleased]</h2>
-<h2 id="122-2026-12-30">[1.2.2] - 2026-12-30</h2>
+<h3 id="added">Added</h3>
+<ul>
+<li><code>--cargo-features &lt;FEATURES&gt;</code> (comma-separated or repeated) and
+  <code>--all-features</code>, plus <code>cargo_features = [...]</code> and <code>all_features = true</code> in
+  <code>.parrot.toml</code>. They add <code>--features</code> / <code>--all-features</code> to Rust baseline,
+  compile, and mutant commands so feature-gated tests compile. This addresses
+  the 8 scope-caused false survivors in the real-PR study, whose tests needed
+  the <code>kv</code> features.</li>
+</ul>
 <h3 id="fixed">Fixed</h3>
+<ul>
+<li>PAR002 no longer reports Rust <code>assert!(predicate(...))</code> or compound boolean
+  conditions (<code>assert!(a &amp;&amp; b)</code>) as truthiness-only checks. Bare values and
+  <code>is_some()</code>/<code>is_ok()</code>-style calls stay weak. This removes a common Rust
+  noise source and lets Parrot pass its own static audit.</li>
+<li>
+<p>Rust production-function extraction no longer treats every attribute that
+  contains the word <code>test</code> as a test marker (for example
+  <code>#[cfg(feature = "testing")]</code>), and functions inside a <code>#[cfg(test)]</code> module
+  are now classified as test-only code instead of production code.</p>
+</li>
+<li>
+<p>Mutation cache: a <code>--full-suite</code> run (and any run whose scope is the whole
+  suite, plus Rust <code>--lib</code> unit tests that run with an integration target) now
+  keys cached results on the contents of every test file it runs. Before, a
+  cached survivor could be reported again after a new test would have killed it.</p>
+</li>
+<li><code>parrot-ignore</code> comments now also apply to PAR009 (removed/weakened test) and
+  PAR011 (production change without a test) findings, as documented. <code>ignore_tests</code>
+  in <code>.parrot.toml</code> now also silences PAR009 findings for matching old tests.</li>
+<li><code>--baseline &lt;file&gt; --write-baseline &lt;file&gt;</code> in one run keeps the entries that
+  were accepted by the loaded baseline instead of writing an empty file.</li>
+</ul>
+<h2 id="122-2026-12-30">[1.2.2] - 2026-12-30</h2>
+<h3 id="fixed_1">Fixed</h3>
 <ul>
 <li>Preserve explicitly configured working directories when running test commands.</li>
 <li>Ctrl-C (SIGINT) while a test command is running now exits with code <code>130</code>
@@ -41,7 +74,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   themes, and a scrollspy table of contents.</li>
 </ul>
 <h2 id="121-2026-12-27">[1.2.1] - 2026-12-27</h2>
-<h3 id="fixed_1">Fixed</h3>
+<h3 id="fixed_2">Fixed</h3>
 <ul>
 <li><strong>Data safety:</strong> isolated test copies no longer hardlink to the original
   files. In 1.2.0 and earlier, a test that wrote a file in place during a
@@ -62,7 +95,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li>The published crate excludes <code>studies/</code>, <code>docs/site/</code>, and <code>/target</code>.</li>
 </ul>
 <h2 id="120-2026-12-27">[1.2.0] - 2026-12-27</h2>
-<h3 id="added">Added</h3>
+<h3 id="added_1">Added</h3>
 <ul>
 <li><code>--format html</code>: a single-file, self-contained HTML report (no scripts, no
   network requests) with findings, survivors, and a table of all mutants.</li>
@@ -94,7 +127,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   of an error. In the real-PR study this changes 11 findings from error to
   warning.</li>
 </ul>
-<h3 id="fixed_2">Fixed</h3>
+<h3 id="fixed_3">Fixed</h3>
 <ul>
 <li>PAR009 treats a reworded test name as a rename when most words of the
   shorter name are shared, and does not report fewer assertions when the old
@@ -110,7 +143,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   the rule range and report formats in <code>docs/ARCHITECTURE.md</code>.</li>
 </ul>
 <h2 id="110-2026-12-27">[1.1.0] - 2026-12-27</h2>
-<h3 id="added_1">Added</h3>
+<h3 id="added_2">Added</h3>
 <ul>
 <li>Interactive terminal view: <code>parrot --tui</code> opens the results in a two-pane
   browser built on <code>ratatui</code>. It has tabs for findings, survivors, and all
@@ -122,7 +155,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   <code>NO_COLOR</code> is set), and ends with a one-line <code>Result</code> summary.</li>
 </ul>
 <h2 id="100-2026-12-27">[1.0.0] - 2026-12-27</h2>
-<h3 id="added_2">Added</h3>
+<h3 id="added_3">Added</h3>
 <ul>
 <li>Static documentation site generated from the Markdown sources by
   <code>scripts/build_docs_site.py</code> into <code>docs/site/</code> (14 pages with shared
@@ -134,7 +167,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   triaged as 7 real gaps, 2 equivalent mutants, and 8 scope-caused false
   survivors. <code>docs/EVALUATION.md</code> now reports survivor accuracy on real PRs.</li>
 </ul>
-<h3 id="fixed_3">Fixed</h3>
+<h3 id="fixed_4">Fixed</h3>
 <ul>
 <li>Rust test scope: <code>src/tests/&lt;name&gt;.rs</code> unit-test modules are run with a test
   name filter instead of being passed as a cargo <code>--test</code> target, and nested
@@ -149,7 +182,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   survivors when the neutral value was already <code>None</code>.</li>
 </ul>
 <h2 id="070-2026-12-26">[0.7.0] - 2026-12-26</h2>
-<h3 id="added_3">Added</h3>
+<h3 id="added_4">Added</h3>
 <ul>
 <li>Real-world evaluation harness <code>scripts/evaluate_prs.py</code>, raw results and
   per-finding triage in <code>studies/real_pr_eval/</code>, and <code>docs/EVALUATION.md</code>:
@@ -162,7 +195,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   (<code>toHaveBeenCalledOnce</code>, <code>toHaveBeenCalledBefore</code>, <code>toHaveNthCalledWith</code>,
   <code>toHaveReturned*</code>, ...).</li>
 </ul>
-<h3 id="fixed_4">Fixed</h3>
+<h3 id="fixed_5">Fixed</h3>
 <ul>
 <li>TypeScript/JavaScript no longer treats a <code>try/catch</code> inside a callback
   argument (for example an IIFE that computes an expected value) as a
@@ -182,7 +215,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   Windows.</li>
 </ul>
 <h2 id="060-2026-12-26">[0.6.0] - 2026-12-26</h2>
-<h3 id="added_4">Added</h3>
+<h3 id="added_5">Added</h3>
 <ul>
 <li><code>parrot install-agent [--tool claude|codex|cursor|all]</code>: writes a Parrot
   skill file for Claude Code, Codex, and Cursor, a Claude Code <code>Stop</code> hook that
@@ -197,7 +230,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li><code>docs/AGENTS.md</code> with the agent workflow and manual setup.</li>
 </ul>
 <h2 id="050-2026-12-26">[0.5.0] - 2026-12-26</h2>
-<h3 id="added_5">Added</h3>
+<h3 id="added_6">Added</h3>
 <ul>
 <li>Incremental mutation cache in <code>.parrot/cache.json</code>: results are keyed by
   language, file, byte range, operator, replacement, source hash, and test
@@ -215,7 +248,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li>Jest fixture and end-to-end integration test; <code>summary.cached</code> in JSON.</li>
 </ul>
 <h2 id="040-2026-12-26">[0.4.0] - 2026-12-26</h2>
-<h3 id="added_6">Added</h3>
+<h3 id="added_7">Added</h3>
 <ul>
 <li><code>PAR006</code> (error): tautological assertions that can never fail, such as
   <code>expect(x).toBe(x)</code>, <code>expect(true).toBe(true)</code>, <code>assert x == x</code>,
@@ -235,7 +268,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 <li>SARIF rule metadata for all new rules.</li>
 </ul>
 <h2 id="030-2026-12-26">[0.3.0] - 2026-12-26</h2>
-<h3 id="added_7">Added</h3>
+<h3 id="added_8">Added</h3>
 <ul>
 <li>Optional <code>.parrot.toml</code> config: per-rule <code>off</code>/<code>warning</code>/<code>error</code>, <code>ignore_paths</code>,
   <code>ignore_tests</code>, extra <code>assertion_helpers</code>, <code>max_mutants</code>,
@@ -255,7 +288,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
   it, not just any <code>.snap</code> file in the repository.</li>
 </ul>
 <h2 id="020-2026-12-26">[0.2.0] - 2026-12-26</h2>
-<h3 id="added_8">Added</h3>
+<h3 id="added_9">Added</h3>
 <ul>
 <li>Report formats <code>--format sarif</code>, <code>--format github</code>, and <code>--format markdown</code>.
   SARIF includes rule metadata, snippets, and stable fingerprints so alerts
@@ -286,7 +319,7 @@ and this project uses <a href="https://semver.org/">Semantic Versioning</a>.</p>
 </ul>
 <footer class="site-footer"><span>Parrot docs &middot; MIT License &middot; <a href="https://github.com/ghassan-gaidi/parrot">source</a></span><a href="https://github.com/ghassan-gaidi/parrot/edit/main/CHANGELOG.md">Edit this page on GitHub</a></footer>
 </main>
-<aside class="toc" aria-label="On this page"><div class="toc-inner"><div class="toc-title">On this page</div><a href="#unreleased">[Unreleased]</a><a href="#122-2026-12-30">[1.2.2] - 2026-12-30</a><a href="#fixed" class="sub">Fixed</a><a href="#changed" class="sub">Changed</a><a href="#121-2026-12-27">[1.2.1] - 2026-12-27</a><a href="#fixed_1" class="sub">Fixed</a><a href="#changed_1" class="sub">Changed</a><a href="#120-2026-12-27">[1.2.0] - 2026-12-27</a><a href="#added" class="sub">Added</a><a href="#changed_2" class="sub">Changed</a><a href="#fixed_2" class="sub">Fixed</a><a href="#110-2026-12-27">[1.1.0] - 2026-12-27</a><a href="#added_1" class="sub">Added</a><a href="#100-2026-12-27">[1.0.0] - 2026-12-27</a><a href="#added_2" class="sub">Added</a><a href="#fixed_3" class="sub">Fixed</a><a href="#070-2026-12-26">[0.7.0] - 2026-12-26</a><a href="#added_3" class="sub">Added</a><a href="#fixed_4" class="sub">Fixed</a><a href="#060-2026-12-26">[0.6.0] - 2026-12-26</a><a href="#added_4" class="sub">Added</a><a href="#050-2026-12-26">[0.5.0] - 2026-12-26</a><a href="#added_5" class="sub">Added</a><a href="#040-2026-12-26">[0.4.0] - 2026-12-26</a><a href="#added_6" class="sub">Added</a><a href="#030-2026-12-26">[0.3.0] - 2026-12-26</a><a href="#added_7" class="sub">Added</a><a href="#changed_3" class="sub">Changed</a><a href="#020-2026-12-26">[0.2.0] - 2026-12-26</a><a href="#added_8" class="sub">Added</a><a href="#changed_4" class="sub">Changed</a><a href="#010-2026-12-01">[0.1.0] - 2026-12-01</a></div></aside>
+<aside class="toc" aria-label="On this page"><div class="toc-inner"><div class="toc-title">On this page</div><a href="#unreleased">[Unreleased]</a><a href="#added" class="sub">Added</a><a href="#fixed" class="sub">Fixed</a><a href="#122-2026-12-30">[1.2.2] - 2026-12-30</a><a href="#fixed_1" class="sub">Fixed</a><a href="#changed" class="sub">Changed</a><a href="#121-2026-12-27">[1.2.1] - 2026-12-27</a><a href="#fixed_2" class="sub">Fixed</a><a href="#changed_1" class="sub">Changed</a><a href="#120-2026-12-27">[1.2.0] - 2026-12-27</a><a href="#added_1" class="sub">Added</a><a href="#changed_2" class="sub">Changed</a><a href="#fixed_3" class="sub">Fixed</a><a href="#110-2026-12-27">[1.1.0] - 2026-12-27</a><a href="#added_2" class="sub">Added</a><a href="#100-2026-12-27">[1.0.0] - 2026-12-27</a><a href="#added_3" class="sub">Added</a><a href="#fixed_4" class="sub">Fixed</a><a href="#070-2026-12-26">[0.7.0] - 2026-12-26</a><a href="#added_4" class="sub">Added</a><a href="#fixed_5" class="sub">Fixed</a><a href="#060-2026-12-26">[0.6.0] - 2026-12-26</a><a href="#added_5" class="sub">Added</a><a href="#050-2026-12-26">[0.5.0] - 2026-12-26</a><a href="#added_6" class="sub">Added</a><a href="#040-2026-12-26">[0.4.0] - 2026-12-26</a><a href="#added_7" class="sub">Added</a><a href="#030-2026-12-26">[0.3.0] - 2026-12-26</a><a href="#added_8" class="sub">Added</a><a href="#changed_3" class="sub">Changed</a><a href="#020-2026-12-26">[0.2.0] - 2026-12-26</a><a href="#added_9" class="sub">Added</a><a href="#changed_4" class="sub">Changed</a><a href="#010-2026-12-01">[0.1.0] - 2026-12-01</a></div></aside>
 </div>
 </div>
 </div>

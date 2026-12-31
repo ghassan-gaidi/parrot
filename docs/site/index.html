@@ -165,6 +165,7 @@ ignore_paths = [&quot;vendor/**&quot;]
 assertion_helpers = [&quot;verify*&quot;]
 cache = true            # incremental mutation cache (.parrot/cache.json)
 test_selection = true   # run only tests that call changed functions
+cargo_features = [&quot;kv&quot;] # pass --features to cargo for Rust runs (or all_features = true)
 
 [rules]
 PAR002 = &quot;off&quot;
@@ -209,6 +210,14 @@ line above it. To accept old findings in bulk, run
 <tr>
 <td><code>--full-suite</code></td>
 <td>Run every test for each language instead of the narrowed scope.</td>
+</tr>
+<tr>
+<td><code>--cargo-features &lt;list&gt;</code></td>
+<td>Add <code>--features</code> to Rust runs, so feature-gated tests compile.</td>
+</tr>
+<tr>
+<td><code>--all-features</code></td>
+<td>Run Rust tests with <code>--all-features</code>.</td>
 </tr>
 <tr>
 <td><code>--dry-run</code></td>

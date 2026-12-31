@@ -145,6 +145,8 @@ fn call_tool(params: &Value) -> std::result::Result<Value, String> {
         no_test_selection: false,
         full_suite: false,
         confirm_survivors: true,
+        cargo_features: Vec::new(),
+        all_features: false,
     };
     let report = crate::run(options).map_err(|e| format!("{e:#}"))?;
     let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;

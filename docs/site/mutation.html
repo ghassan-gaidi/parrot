@@ -124,6 +124,14 @@ tests (<code>cargo test --lib --test &lt;name&gt;</code>). Changed integration t
 not the only tests that cover a changed function. If the narrowed scope still
 misses tests, use <code>--full-suite</code> (or <code>full_suite = true</code>) to run every test for
 the language.</p>
+<p><strong>Rust features.</strong> Cargo tests behind a feature flag are not compiled by a
+default <code>cargo test</code> run. When the changed code or its tests need optional
+features, pass <code>--cargo-features a,b</code> (or <code>--all-features</code>) to add
+<code>--features a,b</code> (or <code>--all-features</code>) to the baseline, compile, and mutant
+commands, or set <code>cargo_features = ["a", "b"]</code> / <code>all_features = true</code> in
+<code>.parrot.toml</code>. In the real-PR study, all 8 scope-caused false survivors came
+from tests behind the <code>kv</code> features and disappeared in the full-suite run that
+enabled them.</p>
 <p><strong>Incremental cache.</strong> Each mutant result is stored in <code>.parrot/cache.json</code>
 (add <code>.parrot/</code> to <code>.gitignore</code>) under a key built from the language, file,
 byte range, operator, replacement, a hash of the mutated file's source, and a
@@ -218,7 +226,8 @@ parrot diff main..HEAD --jobs 8
 an intentionally unconstrained edge case, or a real missing test. Start with the
 reported line and the passing tests, add a focused assertion, and rerun. Use
 <code>--full-suite</code> when you suspect the narrowed test scope missed a test that
-covers the changed function.</p>
+covers the changed function, or <code>--cargo-features</code> / <code>--all-features</code> when the
+project gates tests or code behind cargo features.</p>
 <footer class="site-footer"><span>Parrot docs &middot; MIT License &middot; <a href="https://github.com/ghassan-gaidi/parrot">source</a></span><a href="https://github.com/ghassan-gaidi/parrot/edit/main/docs/MUTATION.md">Edit this page on GitHub</a></footer>
 </main>
 <aside class="toc" aria-label="On this page"><div class="toc-inner"><div class="toc-title">On this page</div><a href="#what-gets-mutated">What gets mutated</a><a href="#operators">Operators</a><a href="#execution-model">Execution model</a><a href="#speed-test-selection-and-caching">Speed: test selection and caching</a><a href="#statuses">Statuses</a><a href="#dry-run">Dry run</a><a href="#tuning">Tuning</a></div></aside>

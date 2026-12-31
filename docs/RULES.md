@@ -88,7 +88,11 @@ assert result == {"id": 1, "name": "Ada"}
 ```
 
 A test is exempt when it also contains a strong assertion or a snapshot
-assertion. Assertions with a concrete compared value are strong.
+assertion. Assertions with a concrete compared value are strong. In Rust,
+`assert!(is_valid(input))`, `assert!(a && b)`, and other predicate calls or
+compound boolean expressions count as strong checks; bare values
+(`assert!(flag)`, `assert!(ok == true)`) and `is_some()`/`is_ok()`-style calls
+stay truthiness-only.
 
 ## PAR003 — Mocking the changed function
 
@@ -253,8 +257,9 @@ paired with the new assertion of the same kind and does not count as removed.
 -  });
 ```
 
-When the diff is a normal refactor, suppress with `parrot-ignore PAR009` or set
-`PAR009 = "off"` in `.parrot.toml`.
+When the diff is a normal refactor, suppress with `parrot-ignore PAR009` above
+the test, add the old test name to `ignore_tests`, or set `PAR009 = "off"` in
+`.parrot.toml`.
 
 ## PAR010 - Mock-only test
 
@@ -284,7 +289,9 @@ PAR011 = "warning"
 ```
 
 Some pull requests are pure refactors, which is why this rule is off by
-default. Its message names the changed function.
+default. Its message names the changed function. Accept one refactor with
+`// parrot-ignore PAR011 reason` on or above the first added line of the
+function.
 
 ## Suppressing a finding
 

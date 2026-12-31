@@ -410,6 +410,10 @@ pub struct Scope {
     /// (`cargo test --lib --test <target>`). Changed integration tests are
     /// often not the only tests that cover a changed function.
     pub include_lib: bool,
+    /// Extra cargo features for Rust runs (`cargo test --features a,b`).
+    pub features: Vec<String>,
+    /// Run Rust tests with `--all-features`.
+    pub all_features: bool,
 }
 
 impl Scope {
@@ -555,6 +559,7 @@ impl Project {
             RunnerKind::Cargo => {
                 let mut cmd = Command::new("cargo");
                 cmd.arg("test");
+                self.add_feature_args(&mut cmd, scope);
                 if scope.include_lib {
                     cmd.arg("--lib");
                 }
@@ -615,6 +620,17 @@ impl Project {
         }
     }
 
+    /// Add `--all-features` or `--features a,b` for Rust runs. Feature flags
+    /// can enable tests that the default build does not compile, which was the
+    /// cause of scope-caused false survivors on feature-gated crates.
+    fn add_feature_args(&self, cmd: &mut Command, scope: &Scope) {
+        if scope.all_features {
+            cmd.arg("--all-features");
+        } else if !scope.features.is_empty() {
+            cmd.arg("--features").arg(scope.features.join(","));
+        }
+    }
+
     /// Cargo rebuilds the crate for every mutant. Build first with a separate
     /// budget so the per-mutant timeout only bounds test execution.
     fn compile_command(&self, scope: &Scope) -> Option<Command> {
@@ -623,6 +639,7 @@ impl Project {
         }
         let mut cmd = Command::new("cargo");
         cmd.args(["test", "--no-run"]);
+        self.add_feature_args(&mut cmd, scope);
         if scope.include_lib {
             cmd.arg("--lib");
         }
@@ -641,8 +658,15 @@ impl Project {
         match self.kind {
             RunnerKind::Cargo => {
                 let lib = if scope.include_lib { " --lib" } else { "" };
+                let features = if scope.all_features {
+                    " --all-features".to_string()
+                } else if scope.features.is_empty() {
+                    String::new()
+                } else {
+                    format!(" --features {}", scope.features.join(","))
+                };
                 format!(
-                    "cargo test{lib}{}",
+                    "cargo test{features}{lib}{}",
                     scope
                         .target
                         .as_ref()
@@ -1658,6 +1682,8 @@ mod tests {
                     filter: None,
                     target: None,
                     include_lib: false,
+                    features: Vec::new(),
+                    all_features: false,
                 },
                 None,
             )
@@ -1732,6 +1758,8 @@ mod tests {
             filter: None,
             target: None,
             include_lib: false,
+            features: Vec::new(),
+            all_features: false,
         };
         assert_eq!(project.scope_paths(&scope), vec!["src/app.test.js"]);
         assert_eq!(
@@ -1774,6 +1802,76 @@ mod tests {
         assert_eq!(
             Project::detect(dir.path(), crate::ast::Language::JavaScript).kind,
             RunnerKind::Jest
+        );
+    }
+
+    #[test]
+    fn cargo_scope_passes_feature_flags() {
+        let project = Project {
+            kind: RunnerKind::Cargo,
+            language: crate::ast::Language::Rust,
+            root: PathBuf::from("."),
+            package_dir: PathBuf::new(),
+            python: "python3".into(),
+            reason: None,
+        };
+        let scope = Scope {
+            files: Vec::new(),
+            filter: None,
+            target: Some("macros".into()),
+            include_lib: true,
+            features: vec!["kv".into(), "std".into()],
+            all_features: false,
+        };
+        assert_eq!(
+            project.command_line(&scope),
+            "cargo test --features kv,std --lib --test macros"
+        );
+        let args: Vec<String> = project
+            .test_command(Path::new("/tmp"), &scope)
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert_eq!(
+            args,
+            vec!["test", "--features", "kv,std", "--lib", "--test", "macros"]
+        );
+        let compile: Vec<String> = project
+            .compile_command(&scope)
+            .expect("compile command")
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert_eq!(
+            compile,
+            vec![
+                "test",
+                "--no-run",
+                "--features",
+                "kv,std",
+                "--lib",
+                "--test",
+                "macros"
+            ]
+        );
+
+        let all = Scope {
+            all_features: true,
+            features: Vec::new(),
+            ..scope
+        };
+        assert_eq!(
+            project.command_line(&all),
+            "cargo test --all-features --lib --test macros"
+        );
+        let args: Vec<String> = project
+            .test_command(Path::new("/tmp"), &all)
+            .get_args()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert_eq!(
+            args,
+            vec!["test", "--all-features", "--lib", "--test", "macros"]
         );
     }
 

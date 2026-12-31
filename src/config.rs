@@ -42,6 +42,10 @@ pub struct Config {
     pub full_suite: Option<bool>,
     /// Repeat a survived mutant once to rule out a flaky pass (default true).
     pub confirm_survivors: Option<bool>,
+    /// Extra cargo features for Rust test runs (`cargo test --features a,b`).
+    pub cargo_features: Vec<String>,
+    /// Run Rust tests with `--all-features` (default false).
+    pub all_features: Option<bool>,
 }
 
 impl Config {
@@ -79,6 +83,10 @@ impl Config {
                 bail!("timeout_multiplier must be between 0.1 and 100");
             }
         }
+        if self.all_features == Some(true) && !self.cargo_features.is_empty() {
+            bail!("all_features cannot be combined with cargo_features");
+        }
+        validate_cargo_features(&self.cargo_features)?;
         Ok(())
     }
 
@@ -100,6 +108,24 @@ impl Config {
             .iter()
             .any(|pattern| glob_match(pattern, name))
     }
+}
+
+/// Cargo feature names may use letters, digits, `_`, `-`, `.`, `+`, `/`, and
+/// `:` (for `dep:name`). Empty values and values starting with `-` are rejected
+/// so a config entry cannot turn into an unrelated cargo flag.
+pub fn validate_cargo_features(features: &[String]) -> Result<()> {
+    for feature in features {
+        if feature.is_empty()
+            || feature.starts_with('-')
+            || feature.contains(',')
+            || !feature.chars().all(|c| {
+                c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '+' | '/' | ':')
+            })
+        {
+            bail!("invalid cargo feature name: {feature:?}");
+        }
+    }
+    Ok(())
 }
 
 /// Glob matching for config patterns. `*` and `?` stay inside one path
@@ -185,6 +211,32 @@ mod tests {
     fn unknown_key_is_an_error() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(CONFIG_FILE), "not_a_key = true\n").unwrap();
+        assert!(Config::load(dir.path(), None).is_err());
+    }
+
+    #[test]
+    fn cargo_feature_settings_are_validated() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join(CONFIG_FILE),
+            "cargo_features = [\"kv\", \"dep:serde\"]\n",
+        )
+        .unwrap();
+        let config = Config::load(dir.path(), None).unwrap();
+        assert_eq!(config.cargo_features, vec!["kv", "dep:serde"]);
+
+        std::fs::write(
+            dir.path().join(CONFIG_FILE),
+            "cargo_features = [\"--release\"]\n",
+        )
+        .unwrap();
+        assert!(Config::load(dir.path(), None).is_err());
+
+        std::fs::write(
+            dir.path().join(CONFIG_FILE),
+            "all_features = true\ncargo_features = [\"kv\"]\n",
+        )
+        .unwrap();
         assert!(Config::load(dir.path(), None).is_err());
     }
 }

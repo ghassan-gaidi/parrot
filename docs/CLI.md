@@ -22,7 +22,7 @@ the same options.
 
 | Option | Default | Description |
 |---|---|---|
-| `--format <format>` | `text` | `text`, `json`, `sarif`, `github`, or `markdown`. See [Report formats](#report-formats). |
+| `--format <format>` | `text` | `text`, `json`, `sarif`, `github`, `markdown`, or `html`. See [Report formats](#report-formats). |
 | `--static-only` | off | Run static rules only; do not execute tests. |
 | `--max-mutants <N>` | `25` | Cap the number of mutants. `0` disables mutation. |
 | `--timeout-multiplier <X>` | `3` | Per-mutant timeout = baseline × X, minimum 1s. Accepts 0.1–100. |
@@ -40,6 +40,8 @@ the same options.
 | `--report-only` | off | Always exit `0` when the run completes, even with findings or survivors. Errors still exit `2`. |
 | `--no-cache` | off | Ignore and do not write the incremental mutation cache. |
 | `--no-test-selection` | off | Do not narrow the scope to tests that call changed functions. |
+| `--cargo-features <FEATURES>` | off | Extra cargo features for Rust test runs, comma-separated or repeated (`cargo test --features a,b`). Compiles feature-gated tests. |
+| `--all-features` | off | Run Rust tests with `cargo test --all-features`. Cannot be combined with `--cargo-features`. |
 
 Options are global, so they work before or after the subcommand:
 
@@ -131,6 +133,9 @@ test_selection = true
 full_suite = false
 # Re-run a survived mutant once to rule out a flaky pass
 confirm_survivors = true
+# Extra cargo features for Rust test runs (or use all_features = true)
+cargo_features = ["kv"]
+all_features = false
 
 # Skip changed files and tests by glob. `*` stays in one path segment,
 # `**` crosses segments.
