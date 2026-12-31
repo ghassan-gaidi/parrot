@@ -252,7 +252,14 @@ is unchanged: the old body has at least two lines with code, at least 80% of
 its lines remain in a new test, and that new test does not already match
 another old test by name. A test moved to another changed test file also counts
 as a move when its new name is similar or its body is unchanged, even when
-both the file and the name changed. Fewer assertions are not
+both the file and the name changed. A test split into several new tests is not
+reported as removed when its body lines or assertions survive across those
+tests. An old test merged into another test is not reported when the surviving
+test grew to absorb it. A test moved to another changed test file that also
+lost assertions is reported as weakened at its new file and line, not as
+removed from the old file. Parameterized tests keep one test name when their
+cases change, so changing or adding cases does not count as a removed test.
+Fewer assertions are not
 reported when the old expressions all survive inside new combined assertions,
 for example `t.true(a); t.true(b)` merged into `t.true(a && b)`. An assertion
 whose expression was only edited (for example a timeout value changed) is

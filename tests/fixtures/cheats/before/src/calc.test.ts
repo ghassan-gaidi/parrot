@@ -24,4 +24,29 @@ describe("calc", () => {
     expect(tier(300)).toBe("diamond");
     expect(tier(10)).toBe("bronze");
   });
+
+  it("split retained name", () => {
+    expect(tier(100)).toBe("gold");
+    expect(tier(10)).toBe("basic");
+  });
+
+  it("merged alpha", () => {
+    expect(total(1, 1)).toBe(1);
+  });
+
+  it("merged beta", () => {
+    expect(total(2, 2)).toBe(4);
+  });
+
+  it("handles tier boundaries", () => {
+    expect(tier(300)).toBe("diamond");
+    expect(tier(20)).toBe("silver");
+  });
+
+  it.each([
+    [100, "gold"],
+    [10, "basic"],
+  ])("maps tier by threshold %s", (amount, expected) => {
+    expect(tier(amount)).toBe(expected);
+  });
 });

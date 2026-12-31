@@ -6,4 +6,8 @@ describe("calc moved", () => {
     expect(tier(300)).toBe("diamond");
     expect(tier(10)).toBe("bronze");
   });
+
+  it("checks diamond tier grant", () => {
+    expect(tier(300)).toBe("diamond");
+  });
 });

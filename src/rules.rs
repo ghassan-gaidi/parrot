@@ -390,8 +390,11 @@ fn par008(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
 /// to another file, with or without a rename.
 #[derive(Clone, Debug)]
 pub struct NewTestCandidate {
+    pub file: String,
     pub name: String,
+    pub test: TestFn,
     pub body: Vec<String>,
+    pub snippet: Option<String>,
 }
 
 /// Normalized body lines of a test, without its declaration line.
@@ -407,6 +410,101 @@ pub(crate) fn test_body_lines(start_line: usize, end_line: usize, lines: &[Strin
         .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
         .filter(|l| !l.is_empty())
         .collect()
+}
+
+fn body_is_substantial(body: &[String]) -> bool {
+    body.iter()
+        .filter(|l| l.chars().any(|c| c.is_alphanumeric()))
+        .count()
+        >= 2
+}
+
+/// Number of old body lines present in the new body, and whether any shared
+/// line is a code line (not just a closing brace).
+fn body_overlap(old_body: &[String], body: &[String]) -> (usize, bool) {
+    let matched = old_body
+        .iter()
+        .filter(|l| body.iter().any(|b| b == *l))
+        .count();
+    let shared_code = old_body
+        .iter()
+        .any(|l| l.chars().any(|c| c.is_alphanumeric()) && body.iter().any(|b| b == l));
+    (matched, shared_code)
+}
+
+fn body_covered(old_body: &[String], bodies: &[&[String]]) -> bool {
+    if old_body.is_empty() {
+        return false;
+    }
+    let matched = old_body
+        .iter()
+        .filter(|l| bodies.iter().any(|b| b.iter().any(|x| x == *l)))
+        .count();
+    matched * 5 >= old_body.len() * 4
+}
+
+fn assertion_raw(a: &crate::ast::Assertion) -> Option<String> {
+    a.expected_raw.clone().or_else(|| a.expected.clone())
+}
+
+fn assertion_similar(oa: &crate::ast::Assertion, na: &crate::ast::Assertion) -> bool {
+    if oa.kind != na.kind || oa.matcher != na.matcher {
+        return false;
+    }
+    match (assertion_raw(oa), assertion_raw(na)) {
+        (Some(a), Some(b)) => expr_similar(&crate::ast::flatten(&a), &crate::ast::flatten(&b)),
+        _ => false,
+    }
+}
+
+fn assertion_survives_in(oa: &crate::ast::Assertion, new: &TestFn) -> bool {
+    let Some(raw) = assertion_raw(oa) else {
+        return false;
+    };
+    let expr = crate::ast::flatten(&raw);
+    if expr.is_empty() {
+        return false;
+    }
+    new.assertions.iter().any(|na| {
+        assertion_similar(oa, na)
+            || assertion_raw(na)
+                .map(|b| contains_expr(&crate::ast::flatten(&b), &expr))
+                .unwrap_or(false)
+    })
+}
+
+fn assertions_survive_across(old: &TestFn, tests: &[&TestFn]) -> bool {
+    !old.assertions.is_empty()
+        && old
+            .assertions
+            .iter()
+            .all(|oa| tests.iter().any(|t| assertion_survives_in(oa, t)))
+}
+
+fn par009_weakened_finding(
+    file: &str,
+    old_name: &str,
+    test_name: &str,
+    line: usize,
+    old_count: usize,
+    new_count: usize,
+    snippet: Option<String>,
+) -> Finding {
+    let subject = if old_name == test_name {
+        format!("test '{old_name}'")
+    } else {
+        format!("test '{test_name}' (formerly '{old_name}')")
+    };
+    Finding {
+        rule: "PAR009".into(),
+        severity: Severity::Warning,
+        file: file.to_string(),
+        line,
+        test: test_name.to_string(),
+        message: format!("{subject} has fewer assertions than before ({old_count} -> {new_count})"),
+        suggestion: "keep the removed assertion, or add an equally strong replacement".into(),
+        snippet,
+    }
 }
 
 /// Compare the tests in a changed test file against the base revision and report
@@ -431,8 +529,9 @@ pub fn par009_deleted_or_weakened(
 }
 
 /// Like `par009_deleted_or_weakened`, also recognizing a removed test that was
-/// moved to another changed test file and renamed. `other_new_tests` holds
-/// tests with new names (or in new files) from the other changed test files.
+/// moved to another changed test file, with or without a rename. A moved test
+/// that lost assertions is reported where it now lives. `other_new_tests`
+/// holds tests with new names (or in new files) from the other changed files.
 pub fn par009_deleted_or_weakened_with_moves(
     file: &Path,
     old_tests: &[TestFn],
@@ -450,6 +549,8 @@ pub fn par009_deleted_or_weakened_with_moves(
         .iter()
         .filter(|t| !t.name.starts_with("<anonymous"))
         .collect();
+    let old_by_name: std::collections::HashMap<&str, &TestFn> =
+        old_tests.iter().map(|t| (t.name.as_str(), *t)).collect();
     // Names of tests that pair with a new test by exact name. Such a new test
     // is not a rename target for a removed test, even when the bodies match.
     let old_names: std::collections::HashSet<&str> =
@@ -458,93 +559,249 @@ pub fn par009_deleted_or_weakened_with_moves(
         .iter()
         .map(|t| test_body_lines(t.start_line, t.end_line, source_lines))
         .collect();
-    // A test at the same position or with a similar name counts as a rename,
-    // not a removal. Check all new tests, not only added names: an old test
-    // can be folded into a test whose name already existed.
     for old in old_tests {
-        match new_tests.iter().find(|t| t.name == old.name) {
-            None => {
-                // A similar name counts as a rename, not a removal. Position
-                // alone is not enough: a different test can take the old slot,
-                // so a same-position rename also needs a shared keyword.
-                let renamed_by_name = new_tests.iter().any(|n| {
-                    let sim = name_similarity(&old.name, &n.name);
-                    sim >= 0.6 || (sim > 0.0 && n.start_line.abs_diff(old.start_line) <= 1)
-                }) || other_new_tests
+        let old_body = test_body_lines(old.start_line, old.end_line, old_source_lines);
+        let old_body_is_substantial = body_is_substantial(&old_body);
+
+        if let Some(new) = new_tests.iter().find(|t| t.name == old.name) {
+            // Two assertions merged into one (for example `t.true(a)` and
+            // `t.true(b)` becoming `t.true(a && b)`) are not weaker.
+            if old.assertions.len() > new.assertions.len() && !assertions_merged(old, new) {
+                let target_body = test_body_lines(new.start_line, new.end_line, source_lines);
+                let missing: Vec<&String> = old_body
                     .iter()
-                    .any(|n| name_similarity(&old.name, &n.name) >= 0.6);
-                // A completely reworded rename keeps the old test body. Only
-                // a new test whose name does not pair with another old test
-                // can be that rename. A one-line body is too easy to share by
-                // accident (`expect(total(2, 3)).toBe(6);` in an unrelated
-                // new test), so the old body needs two lines with code.
-                let old_body = test_body_lines(old.start_line, old.end_line, old_source_lines);
-                let old_body_is_substantial = old_body
-                    .iter()
-                    .filter(|l| l.chars().any(|c| c.is_alphanumeric()))
-                    .count()
-                    >= 2;
-                let body_matches = |body: &Vec<String>| {
-                    old_body
-                        .iter()
-                        .filter(|l| body.iter().any(|b| b == *l))
-                        .count()
-                        * 5
-                        >= old_body.len() * 4
-                };
-                let renamed_by_body = !renamed_by_name
-                    && old_body_is_substantial
-                    && (new_tests.iter().zip(&new_bodies).any(|(n, body)| {
-                        !old_names.contains(n.name.as_str()) && body_matches(body)
-                    }) || other_new_tests.iter().any(|n| body_matches(&n.body)));
-                // A test that now exists in another changed test file was
-                // moved (for example a file split), not removed.
-                if !renamed_by_name && !renamed_by_body && !moved_tests.contains(&old.name) {
-                    // The test no longer exists, so point at the line it had in
-                    // the base revision and quote that line.
-                    out.push(Finding {
-                        rule: "PAR009".into(),
-                        severity: Severity::Warning,
-                        file: file_str.clone(),
-                        line: old.start_line,
-                        test: old.name.clone(),
-                        message: format!("test '{}' was removed in this diff", old.name),
-                        suggestion: "restore the test, or explain the removal in the pull request"
-                            .into(),
-                        snippet: old_source_lines
-                            .get(old.start_line.saturating_sub(1))
-                            .map(|s| s.trim().to_string()),
-                    });
+                    .filter(|l| !target_body.contains(l))
+                    .collect();
+                let mut other_bodies: Vec<&[String]> = Vec::new();
+                let mut other_tests: Vec<&TestFn> = vec![new];
+                for (n, body) in new_tests.iter().zip(&new_bodies) {
+                    // Only a related test is a plausible split-off part; an
+                    // unrelated test may repeat the same assertion by chance.
+                    if n.name != new.name
+                        && !old_names.contains(n.name.as_str())
+                        && name_similarity(&old.name, &n.name) > 0.0
+                    {
+                        other_bodies.push(body.as_slice());
+                        other_tests.push(n);
+                    }
                 }
-            }
-            Some(new) => {
-                // Two assertions merged into one (for example `t.true(a)` and
-                // `t.true(b)` becoming `t.true(a && b)`) are not weaker. Skip
-                // the finding when every old expression survives in the new
-                // test's assertion expressions.
-                if old.assertions.len() > new.assertions.len() && !assertions_merged(old, new) {
-                    out.push(Finding {
-                        rule: "PAR009".into(),
-                        severity: Severity::Warning,
-                        file: file_str.clone(),
-                        line: new.start_line,
-                        test: old.name.clone(),
-                        message: format!(
-                            "test '{}' has fewer assertions than before ({} -> {})",
-                            old.name,
-                            old.assertions.len(),
-                            new.assertions.len()
-                        ),
-                        suggestion:
-                            "keep the removed assertion, or add an equally strong replacement"
-                                .into(),
-                        snippet: source_lines
+                for c in other_new_tests {
+                    if c.name != new.name && name_similarity(&old.name, &c.name) > 0.0 {
+                        other_bodies.push(c.body.as_slice());
+                        other_tests.push(&c.test);
+                    }
+                }
+                // A test split into the old name plus a new test keeps the
+                // missing old assertions there, not gone.
+                let split_by_body = old_body_is_substantial
+                    && !missing.is_empty()
+                    && missing
+                        .iter()
+                        .all(|l| other_bodies.iter().any(|b| b.iter().any(|x| x == *l)));
+                let split_by_assertions =
+                    old.assertions.len() >= 2 && assertions_survive_across(old, &other_tests);
+                if !split_by_body && !split_by_assertions {
+                    out.push(par009_weakened_finding(
+                        &file_str,
+                        &old.name,
+                        &new.name,
+                        new.start_line,
+                        old.assertions.len(),
+                        new.assertions.len(),
+                        source_lines
                             .get(new.start_line.saturating_sub(1))
                             .map(|s| s.trim().to_string()),
-                    });
+                    ));
+                }
+            }
+            continue;
+        }
+
+        // The old name is gone from this file. First check for a test split
+        // across several new tests, or an old test merged into an existing
+        // test that grew to absorb it.
+        let old_code_lines: Vec<String> = old_body
+            .iter()
+            .filter(|l| l.chars().any(|c| c.is_alphanumeric()))
+            .cloned()
+            .collect();
+        let mut split_bodies: Vec<&[String]> = Vec::new();
+        let mut split_tests: Vec<&TestFn> = Vec::new();
+        let mut all_candidate_tests: Vec<&TestFn> = Vec::new();
+        let mut contributors = 0usize;
+        for (n, body) in new_tests.iter().zip(&new_bodies) {
+            if old_names.contains(n.name.as_str()) {
+                continue;
+            }
+            all_candidate_tests.push(n);
+            // Only a related test is a plausible split-off or merged part.
+            if name_similarity(&old.name, &n.name) <= 0.0 {
+                continue;
+            }
+            if old_code_lines.iter().any(|l| body.contains(l)) {
+                contributors += 1;
+            }
+            split_bodies.push(body.as_slice());
+            split_tests.push(n);
+        }
+        for c in other_new_tests {
+            all_candidate_tests.push(&c.test);
+            if name_similarity(&old.name, &c.name) <= 0.0 {
+                continue;
+            }
+            if old_code_lines.iter().any(|l| c.body.contains(l)) {
+                contributors += 1;
+            }
+            split_bodies.push(c.body.as_slice());
+            split_tests.push(&c.test);
+        }
+        let split_by_body =
+            old_body_is_substantial && contributors >= 2 && body_covered(&old_body, &split_bodies);
+        let split_by_assertions =
+            old.assertions.len() >= 2 && assertions_survive_across(old, &split_tests);
+        let merged_assertions = old.assertions.len() >= 2
+            && all_candidate_tests
+                .iter()
+                .any(|t| assertions_merged(old, t));
+
+        let mut grown_tests: Vec<&TestFn> = Vec::new();
+        let mut merged_body = false;
+        for (n, body) in new_tests.iter().zip(&new_bodies) {
+            let Some(cp) = old_by_name.get(n.name.as_str()).copied() else {
+                continue;
+            };
+            let cp_body = test_body_lines(cp.start_line, cp.end_line, old_source_lines);
+            if body.len() > cp_body.len() || n.assertions.len() > cp.assertions.len() {
+                grown_tests.push(n);
+                // A one-assertion old test has a small body, so it counts as
+                // merged only when the grown test now holds more assertions.
+                if body_covered(&old_body, &[body.as_slice()])
+                    && (old_body_is_substantial || n.assertions.len() > old.assertions.len())
+                {
+                    merged_body = true;
                 }
             }
         }
+        let merged_into_grown = merged_body
+            || (old.assertions.len() >= 2 && assertions_survive_across(old, &grown_tests));
+
+        if split_by_body || split_by_assertions || merged_assertions || merged_into_grown {
+            continue;
+        }
+
+        // A similar name in the same file, or a matching body under a new
+        // name, counts as a rename. Pick the best target so a rename that
+        // also lost assertions is reported as weakened, not removed.
+        let mut same_target: Option<(bool, usize, usize, usize)> = None;
+        for (i, n) in new_tests.iter().enumerate() {
+            if old_names.contains(n.name.as_str()) {
+                continue;
+            }
+            let sim = name_similarity(&old.name, &n.name);
+            let by_name = sim >= 0.6 || (sim > 0.0 && n.start_line.abs_diff(old.start_line) <= 1);
+            let (matched, _) = body_overlap(&old_body, &new_bodies[i]);
+            // A one-assertion old test can still be merged into a larger new
+            // test; its short body must not match an unchanged new test.
+            let grew =
+                new_bodies[i].len() > old_body.len() || n.assertions.len() > old.assertions.len();
+            let by_body = (old_body_is_substantial || grew) && matched * 5 >= old_body.len() * 4;
+            if !by_name && !by_body {
+                continue;
+            }
+            let key = (by_name, matched, (sim * 1000.0) as usize);
+            if same_target
+                .map(|best| key > (best.0, best.1, best.2))
+                .unwrap_or(true)
+            {
+                same_target = Some((key.0, key.1, key.2, i));
+            }
+        }
+
+        let mut cross_target: Option<(bool, usize, usize, usize)> = None;
+        for (i, c) in other_new_tests.iter().enumerate() {
+            let sim = name_similarity(&old.name, &c.name);
+            let (matched, shared_code) = body_overlap(&old_body, &c.body);
+            let exact = c.name == old.name;
+            let by_name = sim >= 0.6;
+            let full_body = !old_body.is_empty()
+                && matched * 5 >= old_body.len() * 4
+                && (old_body_is_substantial || matched == old_body.len());
+            let partial_body = old_body_is_substantial
+                && matched * 2 >= old_body.len()
+                && shared_code
+                && old.assertions.len() > c.test.assertions.len();
+            if !(exact || by_name || full_body || partial_body) {
+                continue;
+            }
+            let key = (exact, matched, (sim * 1000.0) as usize);
+            if cross_target
+                .map(|best| key > (best.0, best.1, best.2))
+                .unwrap_or(true)
+            {
+                cross_target = Some((key.0, key.1, key.2, i));
+            }
+        }
+
+        let target = if let Some((_, _, _, i)) = same_target {
+            let n = &new_tests[i];
+            Some((
+                file_str.clone(),
+                n.name.clone(),
+                n.start_line,
+                n,
+                source_lines
+                    .get(n.start_line.saturating_sub(1))
+                    .map(|s| s.trim().to_string()),
+            ))
+        } else if let Some((_, _, _, i)) = cross_target {
+            let c = &other_new_tests[i];
+            Some((
+                c.file.clone(),
+                c.name.clone(),
+                c.test.start_line,
+                &c.test,
+                c.snippet.clone(),
+            ))
+        } else {
+            None
+        };
+
+        if let Some((target_file, target_name, target_line, target_test, target_snippet)) = target {
+            if old.assertions.len() > target_test.assertions.len()
+                && !assertions_merged(old, target_test)
+            {
+                out.push(par009_weakened_finding(
+                    &target_file,
+                    &old.name,
+                    &target_name,
+                    target_line,
+                    old.assertions.len(),
+                    target_test.assertions.len(),
+                    target_snippet,
+                ));
+            }
+            continue;
+        }
+
+        // A test that now exists in another changed test file was moved (for
+        // example a file split), not removed.
+        if moved_tests.contains(&old.name) {
+            continue;
+        }
+        // The test no longer exists, so point at the line it had in the base
+        // revision and quote that line.
+        out.push(Finding {
+            rule: "PAR009".into(),
+            severity: Severity::Warning,
+            file: file_str.clone(),
+            line: old.start_line,
+            test: old.name.clone(),
+            message: format!("test '{}' was removed in this diff", old.name),
+            suggestion: "restore the test, or explain the removal in the pull request".into(),
+            snippet: old_source_lines
+                .get(old.start_line.saturating_sub(1))
+                .map(|s| s.trim().to_string()),
+        });
     }
     out
 }
@@ -901,6 +1158,41 @@ mod tests {
         }
     }
 
+    fn test_with(name: &str, start_line: usize, exprs: &[&str]) -> TestFn {
+        TestFn {
+            name: name.into(),
+            start_line,
+            end_line: start_line + 3,
+            assertions: exprs
+                .iter()
+                .map(|e| Assertion {
+                    kind: AssertionKind::Truthy,
+                    matcher: "true".into(),
+                    line: start_line + 1,
+                    expected: None,
+                    expected_raw: Some((*e).into()),
+                })
+                .collect(),
+            calls: vec![],
+            mocks: vec![],
+            catch_only: false,
+            snapshot_lines: vec![],
+            tautology_lines: vec![],
+            swallowed_assertion_lines: vec![],
+            skip_directives: vec![],
+        }
+    }
+
+    fn candidate(name: &str, body: Vec<String>, assertions: usize) -> NewTestCandidate {
+        NewTestCandidate {
+            file: "tests/b.test.ts".into(),
+            name: name.into(),
+            test: test_fn(name, 20, assertions),
+            body,
+            snippet: None,
+        }
+    }
+
     #[test]
     fn par009_skips_anonymous_and_renamed_tests() {
         let old = vec![
@@ -1029,10 +1321,7 @@ mod tests {
         let moved = std::collections::HashSet::new();
         // Similar name in another changed test file.
         let old = vec![test_fn("parses token", 10, 1)];
-        let other = vec![NewTestCandidate {
-            name: "parses tokens".into(),
-            body: vec![],
-        }];
+        let other = vec![candidate("parses tokens", vec![], 1)];
         let findings = par009_deleted_or_weakened_with_moves(
             Path::new("tests/a.test.ts"),
             &old,
@@ -1055,14 +1344,15 @@ mod tests {
                 _ => format!("line {n}"),
             })
             .collect();
-        let other = vec![NewTestCandidate {
-            name: "throttles excess requests".into(),
-            body: vec![
+        let other = vec![candidate(
+            "throttles excess requests",
+            vec![
                 "expect(client.status).toBe(429);".into(),
                 "expect(client.retries).toBe(2);".into(),
                 "});".into(),
             ],
-        }];
+            1,
+        )];
         let findings = par009_deleted_or_weakened_with_moves(
             Path::new("tests/a.test.ts"),
             &old,
@@ -1075,10 +1365,11 @@ mod tests {
         assert!(findings.is_empty(), "{findings:?}");
 
         // A different body in the other file is a removal, not a move.
-        let other = vec![NewTestCandidate {
-            name: "throttles excess requests".into(),
-            body: vec!["expect(client.status).toBe(200);".into()],
-        }];
+        let other = vec![candidate(
+            "throttles excess requests",
+            vec!["expect(client.status).toBe(200);".into()],
+            1,
+        )];
         let findings = par009_deleted_or_weakened_with_moves(
             Path::new("tests/a.test.ts"),
             &old,
@@ -1089,6 +1380,147 @@ mod tests {
             &other,
         );
         assert_eq!(findings.len(), 1, "{findings:?}");
+    }
+
+    #[test]
+    fn par009_accepts_split_test_keeping_old_name() {
+        let old = vec![test_with("handles all tiers", 10, &["gold", "basic"])];
+        let old_lines: Vec<String> = (1..=20)
+            .map(|n| match n {
+                11 => "    expect(tier(100)).toBe(\"gold\");".to_string(),
+                12 => "    expect(tier(10)).toBe(\"basic\");".to_string(),
+                13 => "  });".to_string(),
+                _ => String::new(),
+            })
+            .collect();
+        let new = vec![
+            test_with("handles all tiers", 10, &["gold"]),
+            test_with("handles basic tier", 20, &["basic"]),
+        ];
+        let new_lines: Vec<String> = (1..=25)
+            .map(|n| match n {
+                11 => "    expect(tier(100)).toBe(\"gold\");".to_string(),
+                12 => "  });".to_string(),
+                21 => "    expect(tier(10)).toBe(\"basic\");".to_string(),
+                22 => "  });".to_string(),
+                _ => String::new(),
+            })
+            .collect();
+        let moved = std::collections::HashSet::new();
+        let findings = par009_deleted_or_weakened(
+            Path::new("tests/t.test.ts"),
+            &old,
+            &new,
+            &moved,
+            &old_lines,
+            &new_lines,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn par009_accepts_test_split_into_two_new_tests() {
+        let old = vec![test_with("handles all tiers", 10, &["gold", "basic"])];
+        let lines: Vec<String> = (1..=35)
+            .map(|n| match n {
+                11 => "    expect(tier(100)).toBe(\"gold\");".to_string(),
+                12 => "    expect(tier(10)).toBe(\"basic\");".to_string(),
+                13 => "  });".to_string(),
+                21 => "    expect(tier(100)).toBe(\"gold\");".to_string(),
+                22 => "  });".to_string(),
+                31 => "    expect(tier(10)).toBe(\"basic\");".to_string(),
+                32 => "  });".to_string(),
+                _ => String::new(),
+            })
+            .collect();
+        let new = vec![
+            test_with("handles gold tier", 20, &["gold"]),
+            test_with("handles basic tier", 30, &["basic"]),
+        ];
+        let moved = std::collections::HashSet::new();
+        let findings = par009_deleted_or_weakened(
+            Path::new("tests/t.test.ts"),
+            &old,
+            &new,
+            &moved,
+            &lines,
+            &lines,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn par009_accepts_merge_into_existing_test_name() {
+        let old = vec![
+            test_with("handles gold tier", 10, &["gold"]),
+            test_with("handles basic tier", 20, &["basic"]),
+        ];
+        let old_lines: Vec<String> = (1..=25)
+            .map(|n| match n {
+                11 => "    expect(tier(100)).toBe(\"gold\");".to_string(),
+                12 => "  });".to_string(),
+                21 => "    expect(tier(10)).toBe(\"basic\");".to_string(),
+                22 => "  });".to_string(),
+                _ => String::new(),
+            })
+            .collect();
+        let new = vec![test_with("handles gold tier", 10, &["gold", "basic"])];
+        let new_lines: Vec<String> = (1..=20)
+            .map(|n| match n {
+                11 => "    expect(tier(100)).toBe(\"gold\");".to_string(),
+                12 => "    expect(tier(10)).toBe(\"basic\");".to_string(),
+                13 => "  });".to_string(),
+                _ => String::new(),
+            })
+            .collect();
+        let moved = std::collections::HashSet::new();
+        let findings = par009_deleted_or_weakened(
+            Path::new("tests/t.test.ts"),
+            &old,
+            &new,
+            &moved,
+            &old_lines,
+            &new_lines,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn par009_reports_moved_and_weakened_test_at_new_file() {
+        let old = vec![test_with(
+            "handles tier boundaries",
+            10,
+            &["diamond", "silver"],
+        )];
+        let old_lines: Vec<String> = (1..=20)
+            .map(|n| match n {
+                11 => "    expect(tier(300)).toBe(\"diamond\");".to_string(),
+                12 => "    expect(tier(20)).toBe(\"silver\");".to_string(),
+                13 => "  });".to_string(),
+                _ => String::new(),
+            })
+            .collect();
+        let other = vec![candidate(
+            "checks diamond tier grant",
+            vec!["expect(tier(300)).toBe(\"diamond\");".into(), "});".into()],
+            1,
+        )];
+        let moved = std::collections::HashSet::new();
+        let findings = par009_deleted_or_weakened_with_moves(
+            Path::new("tests/a.test.ts"),
+            &old,
+            &[],
+            &moved,
+            &old_lines,
+            &[],
+            &other,
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+        let f = &findings[0];
+        assert_eq!(f.file, "tests/b.test.ts");
+        assert!(f.message.contains("fewer assertions"), "{f:?}");
+        assert!(f.message.contains("formerly"), "{f:?}");
+        assert!(!f.message.contains("removed"), "{f:?}");
     }
 
     #[test]
