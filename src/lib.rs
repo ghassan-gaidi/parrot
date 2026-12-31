@@ -215,20 +215,28 @@ pub fn run(options: Options) -> Result<Report> {
                     if let Ok(old_parsed) = ParsedFile::parse(&old_src, analysis.parsed.language) {
                         let old_tests = old_parsed.extract_tests();
                         let new_tests = analysis.parsed.extract_tests();
+                        let old_source_lines: Vec<String> =
+                            old_src.lines().map(|l| l.to_string()).collect();
                         for finding in rules::par009_deleted_or_weakened(
                             &analysis.diff.path,
                             &old_tests,
                             &new_tests,
                             &moved_tests,
+                            &old_source_lines,
                             &source_lines,
                         ) {
                             if config.ignores_test(&finding.test) {
                                 continue;
                             }
+                            // A removed test only has a base-revision line. An
+                            // inline comment on that line of the new file belongs
+                            // to different code and must not silence it.
+                            let removed = finding.message.contains("was removed in this diff");
+                            let inline_lines: &[String] = if removed { &[] } else { &source_lines };
                             if let Some(finding) = accept_finding(
                                 finding,
                                 &config,
-                                &source_lines,
+                                inline_lines,
                                 &mut suppressed_findings,
                             ) {
                                 findings.push(finding);
@@ -256,11 +264,14 @@ pub fn run(options: Options) -> Result<Report> {
                     continue;
                 };
                 let old_tests = old_parsed.extract_tests();
+                let old_source_lines: Vec<String> =
+                    old_src.lines().map(|l| l.to_string()).collect();
                 for finding in rules::par009_deleted_or_weakened(
                     &diff.path,
                     &old_tests,
                     &[],
                     &moved_tests,
+                    &old_source_lines,
                     &[],
                 ) {
                     if config.ignores_test(&finding.test) {

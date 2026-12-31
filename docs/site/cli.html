@@ -433,7 +433,9 @@ The shape below is abridged; comments are for readability only.</p>
 <code>baseline_failed</code> in JSON; text output prints the uppercase form. <code>runner</code> is
 one of <code>cargo</code>, <code>vitest</code>, <code>jest</code>, <code>pytest</code>, or <code>unknown</code>. A survived mutant
 also has <code>survivor_group</code>: <code>no_coverage</code> (no test calls the changed function)
-or <code>needs_test</code> (tests call it, but none pin the mutated behavior).</p>
+or <code>needs_test</code> (tests call it, but none pin the mutated behavior). Text,
+Markdown, HTML, and TUI reports order survivors by group (<code>no_coverage</code> first)
+and add a group count line; the JSON array keeps generation order.</p>
 <p>In a dry run, <code>planned_mutants</code> contains the plan and <code>mutation</code> is empty.</p>
 <h2 id="report-formats">Report formats</h2>
 <div class="table-wrap"><table>

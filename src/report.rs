@@ -2,7 +2,7 @@
 
 use crate::mutator::{Mutant, Operator};
 use crate::rules::{Finding, Severity};
-use crate::runner::{MutantStatus, RunOutcome};
+use crate::runner::{MutantResult, MutantStatus, RunOutcome, SurvivorGroup};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::IsTerminal;
@@ -407,15 +407,21 @@ fn print_markdown(report: &Report) {
         println!();
     }
 
-    let survivors: Vec<_> = report
+    let mut survivors: Vec<_> = report
         .mutation
         .iter()
         .flat_map(|run| run.results.iter())
         .filter(|r| r.status == MutantStatus::Survived)
         .collect();
+    survivors.sort_by_key(|r| r.survivor_group.map_or(2, |g| g.rank()));
     if !survivors.is_empty() {
         println!("### Surviving mutants");
         println!();
+        let groups = group_summary(&survivors);
+        if !groups.is_empty() {
+            println!("Groups: {groups}.");
+            println!();
+        }
         for result in &survivors {
             let m = &result.mutant;
             println!(
@@ -627,16 +633,25 @@ pub fn render_html(report: &Report) -> String {
         }
     }
 
-    let survivors: Vec<_> = report
+    let mut survivors: Vec<_> = report
         .mutation
         .iter()
         .flat_map(|run| run.results.iter())
         .filter(|r| r.status == MutantStatus::Survived)
         .collect();
+    survivors.sort_by_key(|r| r.survivor_group.map_or(2, |g| g.rank()));
     let _ = writeln!(out, "<h2>Surviving mutants ({})</h2>", survivors.len());
     if survivors.is_empty() {
         let _ = writeln!(out, "<p class=\"empty\">No surviving mutants.</p>");
     } else {
+        let groups = group_summary(&survivors);
+        if !groups.is_empty() {
+            let _ = writeln!(
+                out,
+                "<p class=\"groups\">groups: {}</p>",
+                html_escape(&groups)
+            );
+        }
         for result in &survivors {
             let m = &result.mutant;
             let _ = writeln!(out, "<article class=\"card survived\">");
@@ -724,6 +739,22 @@ pub fn render_html(report: &Report) -> String {
     );
     out.push_str("</main>\n</body>\n</html>\n");
     out
+}
+
+/// Counts of survivor groups in review order, for example
+/// `1 no_coverage · 2 needs_test`. Empty when no survivor has a group.
+fn group_summary(survivors: &[&MutantResult]) -> String {
+    let mut parts = Vec::new();
+    for group in [SurvivorGroup::NoCoverage, SurvivorGroup::NeedsTest] {
+        let n = survivors
+            .iter()
+            .filter(|r| r.survivor_group == Some(group))
+            .count();
+        if n > 0 {
+            parts.push(format!("{n} {}", group.code()));
+        }
+    }
+    parts.join(" · ")
 }
 
 /// One-line explanation of why a mutant probably survived, based on its
@@ -1019,11 +1050,12 @@ pub fn render_text(report: &Report, color: bool) -> String {
             if !run.scope.is_empty() {
                 let _ = writeln!(out, "  {} {}", p.label("scope"), run.scope.join(", "));
             }
-            let survivors: Vec<_> = run
+            let mut survivors: Vec<_> = run
                 .results
                 .iter()
                 .filter(|r| r.status == MutantStatus::Survived)
                 .collect();
+            survivors.sort_by_key(|r| r.survivor_group.map_or(2, |g| g.rank()));
             let killed = run
                 .results
                 .iter()
@@ -1067,6 +1099,10 @@ pub fn render_text(report: &Report, color: bool) -> String {
                 plural(run.results.len(), "mutant"),
                 counts.join(" · ")
             );
+            let groups = group_summary(&survivors);
+            if !groups.is_empty() {
+                let _ = writeln!(out, "  {} {groups}", p.label("groups"));
+            }
             for result in survivors {
                 let m = &result.mutant;
                 out.push('\n');
@@ -1332,6 +1368,44 @@ mod tests {
             !out.contains('\x1b'),
             "plain output must not contain ANSI codes"
         );
+    }
+
+    #[test]
+    fn survivors_are_ordered_by_group_and_counted() {
+        let mut report = demo_report();
+        let mut extra = report.mutation[0].results[1].clone();
+        extra.mutant.id = "M003".into();
+        extra.survivor_group = Some(SurvivorGroup::NoCoverage);
+        report.mutation[0].results.push(extra);
+        report.summary.mutants += 1;
+        report.summary.survived += 1;
+        report.summary.by_rule.clear();
+
+        let text = render_text(&report, false);
+        assert!(text.contains("1 no_coverage · 1 needs_test"), "{text}");
+        let no_coverage = text
+            .find("group  no test calls this function")
+            .expect("no_coverage survivor missing");
+        let needs_test = text
+            .find("group  tests call this function, but none pin")
+            .expect("needs_test survivor missing");
+        assert!(
+            no_coverage < needs_test,
+            "no_coverage must be listed before needs_test: {text}"
+        );
+
+        let html = render_html(&report);
+        assert!(
+            html.contains("groups: 1 no_coverage · 1 needs_test"),
+            "{html}"
+        );
+        let html_no_coverage = html
+            .find("group: no test calls this function")
+            .expect("no_coverage card missing");
+        let html_needs_test = html
+            .find("group: tests call this function, but none pin")
+            .expect("needs_test card missing");
+        assert!(html_no_coverage < html_needs_test, "{html}");
     }
 
     #[test]

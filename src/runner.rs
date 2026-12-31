@@ -959,6 +959,22 @@ impl SurvivorGroup {
             SurvivorGroup::NeedsTest => "tests call this function, but none pin this behavior",
         }
     }
+
+    /// Short name that matches the JSON `survivor_group` value.
+    pub fn code(self) -> &'static str {
+        match self {
+            SurvivorGroup::NoCoverage => "no_coverage",
+            SurvivorGroup::NeedsTest => "needs_test",
+        }
+    }
+
+    /// Review order: start with `no_coverage`, the easiest case to act on.
+    pub fn rank(self) -> u8 {
+        match self {
+            SurvivorGroup::NoCoverage => 0,
+            SurvivorGroup::NeedsTest => 1,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
