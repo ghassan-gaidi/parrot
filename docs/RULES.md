@@ -245,7 +245,12 @@ Compares each changed test file against the base revision and reports tests
 that were deleted, test files that were deleted, and tests that now have fewer
 assertions than before. A test at the same position under a new name counts as
 a rename, not a removal. A reworded name also counts as a rename when most
-words of the shorter name are shared (at least two). Fewer assertions are not
+words of the shorter name are shared (at least two); word forms such as
+`token`/`tokens` or `rejects`/`rejected` count as the same word. A rename
+whose name shares no words with the old name also counts when the test body
+is unchanged: the old body has at least two lines with code, at least 80% of
+its lines remain in a new test, and that new test does not already match
+another old test by name. Fewer assertions are not
 reported when the old expressions all survive inside new combined assertions,
 for example `t.true(a); t.true(b)` merged into `t.true(a && b)`. An assertion
 whose expression was only edited (for example a timeout value changed) is

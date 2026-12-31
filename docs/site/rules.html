@@ -252,7 +252,12 @@ it.only(&quot;applies discount&quot;, () =&gt; { ... });
 that were deleted, test files that were deleted, and tests that now have fewer
 assertions than before. A test at the same position under a new name counts as
 a rename, not a removal. A reworded name also counts as a rename when most
-words of the shorter name are shared (at least two). Fewer assertions are not
+words of the shorter name are shared (at least two); word forms such as
+<code>token</code>/<code>tokens</code> or <code>rejects</code>/<code>rejected</code> count as the same word. A rename
+whose name shares no words with the old name also counts when the test body
+is unchanged: the old body has at least two lines with code, at least 80% of
+its lines remain in a new test, and that new test does not already match
+another old test by name. Fewer assertions are not
 reported when the old expressions all survive inside new combined assertions,
 for example <code>t.true(a); t.true(b)</code> merged into <code>t.true(a &amp;&amp; b)</code>. An assertion
 whose expression was only edited (for example a timeout value changed) is

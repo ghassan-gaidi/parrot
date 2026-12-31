@@ -42,4 +42,9 @@ describe("calc", () => {
   it("clean control", () => {
     expect(tier(100)).toBe("gold");
   });
+
+  it("validates throttled retries", () => {
+    expect(tier(200)).toBe("platinum");
+    expect(tier(50)).toBe("silver");
+  });
 });

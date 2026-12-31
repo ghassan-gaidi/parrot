@@ -511,6 +511,15 @@ fn cheat_rules_cover_par006_to_par010() {
             .any(|f| f["test"].as_str().unwrap().contains("weakened test")),
         "weakened test not reported: {v}"
     );
+    // A test renamed with completely different words keeps its body and is
+    // not reported as removed.
+    assert!(
+        findings_for_rule(&v, "PAR009").iter().all(|f| {
+            let name = f["test"].as_str().unwrap();
+            !name.contains("reworded rename source") && !name.contains("validates throttled")
+        }),
+        "reworded rename reported as removed: {v}"
+    );
     assert!(
         findings_for(&v, "tautology equality")
             .iter()
