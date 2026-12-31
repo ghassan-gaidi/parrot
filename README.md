@@ -1,9 +1,17 @@
 # Parrot
 
+[![CI](https://github.com/ghassan-gaidi/parrot/actions/workflows/ci.yml/badge.svg)](https://github.com/ghassan-gaidi/parrot/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/parrot-audit.svg?style=flat-square)](https://crates.io/crates/parrot-audit)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+
 > **Your tests passed. Did they actually test anything?**
 >
 > Parrot audits the tests in your Git diff and mutation-tests the changed code
 > to show what your suite does not protect.
+
+```sh
+cargo install --locked parrot-audit && parrot
+```
 
 [Install](#install) · [Quick start](#quick-start) · [Website](https://ghassan-gaidi.github.io/parrot/)
 
