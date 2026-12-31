@@ -386,8 +386,16 @@ fn par008(ctx: &RuleContext<'_>, out: &mut Vec<Finding>) {
     }
 }
 
+/// A new test in a changed test file, used to recognize a test that was moved
+/// to another file, with or without a rename.
+#[derive(Clone, Debug)]
+pub struct NewTestCandidate {
+    pub name: String,
+    pub body: Vec<String>,
+}
+
 /// Normalized body lines of a test, without its declaration line.
-fn test_body_lines(start_line: usize, end_line: usize, lines: &[String]) -> Vec<String> {
+pub(crate) fn test_body_lines(start_line: usize, end_line: usize, lines: &[String]) -> Vec<String> {
     if lines.is_empty() || end_line <= start_line {
         return Vec::new();
     }
@@ -410,6 +418,29 @@ pub fn par009_deleted_or_weakened(
     moved_tests: &std::collections::HashSet<String>,
     old_source_lines: &[String],
     source_lines: &[String],
+) -> Vec<Finding> {
+    par009_deleted_or_weakened_with_moves(
+        file,
+        old_tests,
+        new_tests,
+        moved_tests,
+        old_source_lines,
+        source_lines,
+        &[],
+    )
+}
+
+/// Like `par009_deleted_or_weakened`, also recognizing a removed test that was
+/// moved to another changed test file and renamed. `other_new_tests` holds
+/// tests with new names (or in new files) from the other changed test files.
+pub fn par009_deleted_or_weakened_with_moves(
+    file: &Path,
+    old_tests: &[TestFn],
+    new_tests: &[TestFn],
+    moved_tests: &std::collections::HashSet<String>,
+    old_source_lines: &[String],
+    source_lines: &[String],
+    other_new_tests: &[NewTestCandidate],
 ) -> Vec<Finding> {
     let file_str = file.to_string_lossy().replace('\\', "/");
     let mut out = Vec::new();
@@ -439,7 +470,9 @@ pub fn par009_deleted_or_weakened(
                 let renamed_by_name = new_tests.iter().any(|n| {
                     let sim = name_similarity(&old.name, &n.name);
                     sim >= 0.6 || (sim > 0.0 && n.start_line.abs_diff(old.start_line) <= 1)
-                });
+                }) || other_new_tests
+                    .iter()
+                    .any(|n| name_similarity(&old.name, &n.name) >= 0.6);
                 // A completely reworded rename keeps the old test body. Only
                 // a new test whose name does not pair with another old test
                 // can be that rename. A one-line body is too easy to share by
@@ -451,13 +484,19 @@ pub fn par009_deleted_or_weakened(
                     .filter(|l| l.chars().any(|c| c.is_alphanumeric()))
                     .count()
                     >= 2;
+                let body_matches = |body: &Vec<String>| {
+                    old_body
+                        .iter()
+                        .filter(|l| body.iter().any(|b| b == *l))
+                        .count()
+                        * 5
+                        >= old_body.len() * 4
+                };
                 let renamed_by_body = !renamed_by_name
                     && old_body_is_substantial
-                    && new_tests.iter().zip(&new_bodies).any(|(n, body)| {
-                        !old_names.contains(n.name.as_str())
-                            && old_body.iter().filter(|l| body.contains(l)).count() * 5
-                                >= old_body.len() * 4
-                    });
+                    && (new_tests.iter().zip(&new_bodies).any(|(n, body)| {
+                        !old_names.contains(n.name.as_str()) && body_matches(body)
+                    }) || other_new_tests.iter().any(|n| body_matches(&n.body)));
                 // A test that now exists in another changed test file was
                 // moved (for example a file split), not removed.
                 if !renamed_by_name && !renamed_by_body && !moved_tests.contains(&old.name) {
@@ -981,6 +1020,73 @@ mod tests {
             &moved,
             &old_lines,
             &changed,
+        );
+        assert_eq!(findings.len(), 1, "{findings:?}");
+    }
+
+    #[test]
+    fn par009_accepts_test_renamed_and_moved_to_another_file() {
+        let moved = std::collections::HashSet::new();
+        // Similar name in another changed test file.
+        let old = vec![test_fn("parses token", 10, 1)];
+        let other = vec![NewTestCandidate {
+            name: "parses tokens".into(),
+            body: vec![],
+        }];
+        let findings = par009_deleted_or_weakened_with_moves(
+            Path::new("tests/a.test.ts"),
+            &old,
+            &[],
+            &moved,
+            &[],
+            &[],
+            &other,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+
+        // Fully reworded name in another changed test file, same body.
+        let old = vec![test_fn("handles 429 responses", 10, 1)];
+        let old_lines: Vec<String> = (1..=20)
+            .map(|n| match n {
+                10 => "  it(\"handles 429 responses\", () => {".to_string(),
+                11 => "    expect(client.status).toBe(429);".to_string(),
+                12 => "    expect(client.retries).toBe(2);".to_string(),
+                13 => "  });".to_string(),
+                _ => format!("line {n}"),
+            })
+            .collect();
+        let other = vec![NewTestCandidate {
+            name: "throttles excess requests".into(),
+            body: vec![
+                "expect(client.status).toBe(429);".into(),
+                "expect(client.retries).toBe(2);".into(),
+                "});".into(),
+            ],
+        }];
+        let findings = par009_deleted_or_weakened_with_moves(
+            Path::new("tests/a.test.ts"),
+            &old,
+            &[],
+            &moved,
+            &old_lines,
+            &[],
+            &other,
+        );
+        assert!(findings.is_empty(), "{findings:?}");
+
+        // A different body in the other file is a removal, not a move.
+        let other = vec![NewTestCandidate {
+            name: "throttles excess requests".into(),
+            body: vec!["expect(client.status).toBe(200);".into()],
+        }];
+        let findings = par009_deleted_or_weakened_with_moves(
+            Path::new("tests/a.test.ts"),
+            &old,
+            &[],
+            &moved,
+            &old_lines,
+            &[],
+            &other,
         );
         assert_eq!(findings.len(), 1, "{findings:?}");
     }

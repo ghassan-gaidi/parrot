@@ -520,6 +520,15 @@ fn cheat_rules_cover_par006_to_par010() {
         }),
         "reworded rename reported as removed: {v}"
     );
+    // A test moved to another changed test file and reworded is not removed.
+    assert!(
+        findings_for_rule(&v, "PAR009").iter().all(|f| {
+            let name = f["test"].as_str().unwrap();
+            !name.contains("handles throttled retry budget")
+                && !name.contains("enforces retry limits")
+        }),
+        "renamed and moved test reported as removed: {v}"
+    );
     assert!(
         findings_for(&v, "tautology equality")
             .iter()
