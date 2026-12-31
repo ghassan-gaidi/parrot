@@ -181,20 +181,12 @@ pub fn run(options: Options) -> Result<Report> {
                 file_is_new: analysis.diff.is_new_file(),
                 assertion_helpers: &config.assertion_helpers,
             };
-            for mut finding in rules::evaluate(&ctx) {
-                match config.rule(&finding.rule) {
-                    Some(RuleSetting::Off) => continue,
-                    Some(RuleSetting::Warning) => finding.severity = Severity::Warning,
-                    Some(RuleSetting::Error) => finding.severity = Severity::Error,
-                    None => {}
+            for finding in rules::evaluate(&ctx) {
+                if let Some(finding) =
+                    accept_finding(finding, &config, &source_lines, &mut suppressed_findings)
+                {
+                    findings.push(finding);
                 }
-                if let Some(ignored) = rules::inline_suppression(&source_lines, finding.line) {
-                    if ignored.is_empty() || ignored.iter().any(|r| r == &finding.rule) {
-                        suppressed_findings += 1;
-                        continue;
-                    }
-                }
-                findings.push(finding);
             }
         }
         // PAR009: removed or weakened tests compared with the base revision.
@@ -209,20 +201,24 @@ pub fn run(options: Options) -> Result<Report> {
                     if let Ok(old_parsed) = ParsedFile::parse(&old_src, analysis.parsed.language) {
                         let old_tests = old_parsed.extract_tests();
                         let new_tests = analysis.parsed.extract_tests();
-                        for mut finding in rules::par009_deleted_or_weakened(
+                        for finding in rules::par009_deleted_or_weakened(
                             &analysis.diff.path,
                             &old_tests,
                             &new_tests,
                             &moved_tests,
                             &source_lines,
                         ) {
-                            match config.rule(&finding.rule) {
-                                Some(RuleSetting::Off) => continue,
-                                Some(RuleSetting::Warning) => finding.severity = Severity::Warning,
-                                Some(RuleSetting::Error) => finding.severity = Severity::Error,
-                                None => {}
+                            if config.ignores_test(&finding.test) {
+                                continue;
                             }
-                            findings.push(finding);
+                            if let Some(finding) = accept_finding(
+                                finding,
+                                &config,
+                                &source_lines,
+                                &mut suppressed_findings,
+                            ) {
+                                findings.push(finding);
+                            }
                         }
                     }
                 }
@@ -246,20 +242,21 @@ pub fn run(options: Options) -> Result<Report> {
                     continue;
                 };
                 let old_tests = old_parsed.extract_tests();
-                for mut finding in rules::par009_deleted_or_weakened(
+                for finding in rules::par009_deleted_or_weakened(
                     &diff.path,
                     &old_tests,
                     &[],
                     &moved_tests,
                     &[],
                 ) {
-                    match config.rule(&finding.rule) {
-                        Some(RuleSetting::Off) => continue,
-                        Some(RuleSetting::Warning) => finding.severity = Severity::Warning,
-                        Some(RuleSetting::Error) => finding.severity = Severity::Error,
-                        None => {}
+                    if config.ignores_test(&finding.test) {
+                        continue;
                     }
-                    findings.push(finding);
+                    if let Some(finding) =
+                        accept_finding(finding, &config, &[], &mut suppressed_findings)
+                    {
+                        findings.push(finding);
+                    }
                 }
             }
         }
@@ -295,7 +292,7 @@ pub fn run(options: Options) -> Result<Report> {
                         .copied()
                         .find(|l| *l >= function.start_line && *l <= function.end_line)
                         .unwrap_or(function.start_line);
-                    findings.push(Finding {
+                    let finding = Finding {
                         rule: "PAR011".into(),
                         severity,
                         file: analysis.diff.path.to_string_lossy().replace('\\', "/"),
@@ -307,7 +304,18 @@ pub fn run(options: Options) -> Result<Report> {
                         ),
                         suggestion: "add or update a test for the changed behavior, or set PAR011 = \"off\" in .parrot.toml for refactors".into(),
                         snippet: source_lines_of(&analysis.parsed.source, line),
-                    });
+                    };
+                    let source_lines: Vec<String> = analysis
+                        .parsed
+                        .source
+                        .lines()
+                        .map(|l| l.to_string())
+                        .collect();
+                    if let Some(finding) =
+                        accept_finding(finding, &config, &source_lines, &mut suppressed_findings)
+                    {
+                        findings.push(finding);
+                    }
                 }
             }
         }
@@ -549,6 +557,19 @@ pub fn run(options: Options) -> Result<Report> {
                 }
             }
         }
+        // Entries accepted by `--baseline` were filtered out above; keep them
+        // when the baseline is rewritten, so updating it does not drop old
+        // acceptances.
+        if let Some(path) = &options.baseline {
+            let baseline_path = if path.is_absolute() {
+                path.clone()
+            } else {
+                repo.root.join(path)
+            };
+            if let Some(existing) = Baseline::load(&baseline_path)? {
+                entries.extend(existing.entries);
+            }
+        }
         entries.sort();
         entries.dedup();
         let baseline = Baseline {
@@ -633,6 +654,29 @@ pub fn run(options: Options) -> Result<Report> {
             cached,
         },
     })
+}
+
+/// Apply `.parrot.toml` rule overrides and inline `parrot-ignore` comments to
+/// one finding. Returns `None` when the finding is turned off or suppressed.
+fn accept_finding(
+    mut finding: Finding,
+    config: &Config,
+    source_lines: &[String],
+    suppressed_findings: &mut usize,
+) -> Option<Finding> {
+    match config.rule(&finding.rule) {
+        Some(RuleSetting::Off) => return None,
+        Some(RuleSetting::Warning) => finding.severity = Severity::Warning,
+        Some(RuleSetting::Error) => finding.severity = Severity::Error,
+        None => {}
+    }
+    if let Some(ignored) = rules::inline_suppression(source_lines, finding.line) {
+        if ignored.is_empty() || ignored.iter().any(|r| r == &finding.rule) {
+            *suppressed_findings += 1;
+            return None;
+        }
+    }
+    Some(finding)
 }
 
 /// Fingerprint of the test scope: runner selection plus the contents of every
