@@ -6,6 +6,13 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Mutation cache: a `--full-suite` run (and any run whose scope is the whole
+  suite, plus Rust `--lib` unit tests that run with an integration target) now
+  keys cached results on the contents of every test file it runs. Before, a
+  cached survivor could be reported again after a new test would have killed it.
+
 ## [1.2.2] - 2026-12-30
 
 ### Fixed
